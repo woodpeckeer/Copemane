@@ -50,6 +50,7 @@
 "hint.item" = "⏎ 載せる　⌘E 直す　⌘G グループ　⌘K 操作";
 "hint.history" = "⏎ 載せる　⌘G 登録　⌘K 操作";
 "hint.editing" = "⏎ 保存　⇥ 次の欄　⌥⏎ 改行　esc 取り消し";
+"hint.editingGroup" = "⏎ 保存　esc 取り消し";
 "hint.group" = "⏎ 名前を変える　⌘⌫ 削除　⌘K 操作";
 "empty.none" = "まだ何も登録していません";
 "empty.none.detail" = "よく使う文字を追加するか、履歴の項目に ⌘G でグループを付けると、ここに並びます";
@@ -103,7 +104,6 @@
 "import.notFound" = "Maccy のデータが見つかりません";
 "import.denied" = "Maccy のデータを読む許可がありません。もう一度試して、確認が出たら許可してください";
 "import.unreadable" = "Maccy のデータを読み取れませんでした";
-"import.chooseFolder" = "フォルダを選ぶ…";
 "import.retry" = "もう一度試す";
 "broken.title" = "保存データを開けません";
 "broken.detail" = "データを守るため、記録を止めています。元のファイルには手を付けていません。\n\n%@";

@@ -50,6 +50,7 @@
 "hint.item" = "⏎ Copy　⌘E Edit　⌘G Group　⌘K Actions";
 "hint.history" = "⏎ Copy　⌘G Save　⌘K Actions";
 "hint.editing" = "⏎ Save　⇥ Next Field　⌥⏎ New Line　esc Cancel";
+"hint.editingGroup" = "⏎ Save　esc Cancel";
 "hint.group" = "⏎ Rename　⌘⌫ Delete　⌘K Actions";
 "empty.none" = "Nothing saved yet";
 "empty.none.detail" = "Add text you use often, or press ⌘G on a history item to save it here";
@@ -103,7 +104,6 @@
 "import.notFound" = "Maccy data was not found";
 "import.denied" = "No permission to read Maccy data. Try again and allow access when asked";
 "import.unreadable" = "Maccy data could not be read";
-"import.chooseFolder" = "Choose Folder…";
 "import.retry" = "Try Again";
 "broken.title" = "Your data can’t be opened";
 "broken.detail" = "Recording is stopped to protect your data. The original file has not been changed.\n\n%@";
