@@ -470,6 +470,33 @@ import Testing
     #expect(selected == ["一"])
   }
 
+  @Test func everySelectedRowSurvivesReload() throws {
+    model.perform(.extendNext); model.perform(.extendNext)
+    model.reload()
+    #expect(selected == ["一", "二", "三"])
+    try store.delete([model.rows[1].id])
+    model.reload()
+    #expect(selected == ["一", "三"])
+  }
+
+  @Test func copyingAMissingItemKeepsTheClipboard() throws {
+    model.perform(.extendNext)
+    pasteboard.clearContents()
+    pasteboard.setString("前の文字", forType: .string)
+    try store.delete([model.rows[1].id])
+    model.perform(.use)
+    #expect(copied == "前の文字")
+    #expect(events.closed == 0)
+    #expect(model.status?.text == L10n.text("status.failed"))
+  }
+
+  @Test(arguments: [ListScope.history, .group(ItemGroup.ungroupedID)])
+  func opensOnTheLastBuiltInList(_ scope: ListScope) {
+    model.select(scope: scope)
+    model.resetForOpening()
+    #expect(model.scope == scope)
+  }
+
   @Test func selectingSeveralWhileSearchingMovesTheFocusToTheList() {
     model.setQuery("の中身")
     model.perform(.extendNext)

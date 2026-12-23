@@ -92,8 +92,11 @@ import Testing
 
   @Test func rowsSelectedInTheTableReachTheModel() throws {
     let ids = try addThree()
+    #expect(model.focus == .search)
     controller.items.table.selectRowIndexes([0, 2], byExtendingSelection: false)
     #expect(model.selectedIDs == [ids[0], ids[2]])
+    #expect(model.focus == .items)
+    #expect(controller.items.table.selectedRowIndexes == [0, 2])
   }
 
   @Test(arguments: [NSEvent.ModifierFlags.command, .shift])
@@ -119,6 +122,84 @@ import Testing
     pasteboard.clearContents()
     pasteboard.writeObjects([0, 2].compactMap { items.tableView(items.table, pasteboardWriterForRow: $0) as? NSPasteboardItem })
     #expect(ItemTableView.draggedIDs(pasteboard) == [ids[0], ids[2]])
+  }
+
+  @Test func droppingSeveralRowsOnAGroupMovesThemAll() throws {
+    let ids = try addThree()
+    let list = controller.groupList
+    let drag = DragInfo(ids: [ids[0], ids[2]], pasteboard: pasteboard)
+    #expect(list.tableView(NSTableView(), acceptDrop: drag, row: 2, dropOperation: .on))
+    #expect(model.rows.map(\.id) == [ids[1]])
+    #expect(try store.rows(in: .group(ItemGroup.ungroupedID), query: "").map(\.id) == [ids[0], ids[2]])
+    model.perform(.undo)
+    #expect(model.rows.map(\.id) == ids)
+  }
+
+  @Test func onlyASingleRowCanBeReorderedByDragging() throws {
+    let ids = try addThree()
+    let items = controller.items
+    func operation(_ dragged: [Int64]) -> NSDragOperation {
+      let drag = DragInfo(ids: dragged, pasteboard: pasteboard, source: items.table)
+      return items.tableView(items.table, validateDrop: drag, proposedRow: 2, proposedDropOperation: .above)
+    }
+    #expect(operation([ids[0]]) == .move)
+    #expect(operation([ids[0], ids[1]]) == [])
+  }
+
+  @Test func plainClickEndsTheMultipleSelectionWithoutEditing() throws {
+    let ids = try addThree()
+    model.perform(.selectAll)
+    controller.items.table.hadMultipleSelection = true
+    try click(x: cell().leading + 5)
+    #expect(model.selectedIDs == [ids[0]])
+    #expect(model.editing == nil)
+  }
+
+  @Test func deleteKeyWhileSearchingDeletesTheSelectedRows() throws {
+    _ = try addThree()
+    _ = try store.addItem(name: "三の次", body: "三の次", to: mail.id)
+    model.setQuery("三")
+    #expect(model.rows.count == 2)
+    #expect(press("\u{F701}", 125, .shift))
+    #expect(press("\u{7f}", 51, .command))
+    #expect(model.rows.isEmpty)
+    #expect(model.query == "三")
+    #expect(try store.rows(in: .group(mail.id), query: "").map(\.name) == ["名前", "二"])
+  }
+
+  @Test func plainClickOnAnotherRowSavesTheEdit() throws {
+    let ids = try addThree()
+    model.perform(.editName)
+    controller.items.editor.nameField.stringValue = "直した名前"
+    controller.view.layoutSubtreeIfNeeded()
+    let table = controller.items.table
+    controller.items.handleClick(row: 2, at: NSPoint(x: 5, y: table.rect(ofRow: 2).midY))
+    #expect(try store.item(ids[0])?.name == "直した名前")
+    #expect(model.selectedIDs == [ids[2]])
+  }
+
+  @Test func rightClickWhileEditingSavesTheEdit() throws {
+    let ids = try addThree()
+    model.perform(.editName)
+    controller.items.editor.nameField.stringValue = "直した名前"
+    _ = controller.items.table.menuEntries(2)
+    #expect(try store.item(ids[0])?.name == "直した名前")
+    #expect(model.selectedIDs == [ids[2]])
+  }
+
+  @Test(arguments: [NSEvent.ModifierFlags.command, .shift])
+  func modifiedClickSavesTheNewItemFirst(_ flags: NSEvent.ModifierFlags) throws {
+    let ids = try addThree()
+    let table = controller.items.table
+    model.perform(.newItem)
+    controller.items.editor.bodyView.string = "新しい項目"
+    controller.view.layoutSubtreeIfNeeded()
+    let rect = table.rect(ofRow: try #require(controller.items.tableRow(for: ids[1])))
+    table.mouseDown(with: try #require(NSEvent.mouseEvent(
+      with: .leftMouseDown, location: table.convert(NSPoint(x: 5, y: rect.midY), to: nil), modifierFlags: flags, timestamp: 0,
+      windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+    #expect(model.rows.count == 4)
+    #expect(model.selectedIDs == [ids[1]])
   }
 
   @Test func escapeEndsTheMultipleSelectionBeforeClosing() throws {
@@ -352,4 +433,39 @@ import Testing
     model.isRecordingPaused = { true }
     #expect(model.recordingNotice == L10n.text("history.paused"))
   }
+}
+
+/// 項目をドラッグしている間の情報の代わり
+@MainActor
+private final class DragInfo: NSObject, NSDraggingInfo {
+  let draggingPasteboard: NSPasteboard
+  let draggingSource: Any?
+  let draggingDestinationWindow: NSWindow? = nil
+  let draggingSourceOperationMask: NSDragOperation = .move
+  let draggingLocation = NSPoint.zero
+  let draggedImageLocation = NSPoint.zero
+  let draggedImage: NSImage? = nil
+  let draggingSequenceNumber = 0
+  var draggingFormation = NSDraggingFormation.default
+  var animatesToDestination = false
+  var numberOfValidItemsForDrop = 0
+  let springLoadingHighlight = NSSpringLoadingHighlight.none
+
+  init(ids: [Int64], pasteboard: NSPasteboard, source: Any? = nil) {
+    draggingPasteboard = pasteboard
+    draggingSource = source
+    pasteboard.clearContents()
+    pasteboard.writeObjects(ids.map { id in
+      let item = NSPasteboardItem()
+      item.setString(String(id), forType: ItemTableView.dragType)
+      return item
+    })
+  }
+
+  func slideDraggedImage(to screenPoint: NSPoint) {}
+  func resetSpringLoading() {}
+  func enumerateDraggingItems(
+    options: NSDraggingItemEnumerationOptions, for view: NSView?, classes: [AnyClass],
+    searchOptions: [NSPasteboard.ReadingOptionKey: Any], using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void
+  ) {}
 }

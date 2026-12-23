@@ -247,11 +247,11 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
   @objc private func clickRow() {
     // ⌘・⇧ を押したクリックの除外
     guard let event = NSApp.currentEvent, event.modifierFlags.isDisjoint(with: [.command, .shift]) else { return }
-    if table.hadMultipleSelection, let item = itemRow(at: table.clickedRow) { return model.select(rowID: item.id) }
     handleClick(row: table.clickedRow, at: table.convert(event.locationInWindow, from: nil))
   }
 
   func handleClick(row: Int, at point: NSPoint) {
+    if table.hadMultipleSelection, let item = itemRow(at: row) { return model.select(rowID: item.id) }
     guard row != editingRow || row < 0, let item = itemRow(at: row),
       let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? ItemCell
     else { return model.commitEdit() }
@@ -478,7 +478,7 @@ final class FocusableTableView: NSTableView {
   var endEditing: (Int) -> Bool = { _ in false }
   private var acceptsFocus = false
   /// 最後に押す直前に、複数を選んでいたか。
-  private(set) var hadMultipleSelection = false
+  var hadMultipleSelection = false
 
   override func mouseDown(with event: NSEvent) {
     let isModified = !event.modifierFlags.isDisjoint(with: [.command, .shift])
