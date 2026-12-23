@@ -1,0 +1,351 @@
+import AppKit
+import HikidashiCore
+import Testing
+@testable import Hikidashi
+
+@MainActor
+@Suite struct MainModelTests {
+  let pasteboard = NSPasteboard.withUniqueName()
+  let store: Store
+  let model: MainModel
+  let mail: ItemGroup
+  let events = Events()
+
+  final class Events { var closed = 0 }
+
+  init() throws {
+    store = try Store.inMemory()
+    mail = try store.addGroup(name: "メール", icon: "envelope")
+    for name in ["一", "二", "三"] { _ = try store.addItem(name: name, body: "\(name)の中身", to: mail.id) }
+    _ = try store.addItem(name: "分類なし", body: "分類なしの中身", to: ItemGroup.ungroupedID)
+    _ = try store.addItem(name: "", body: "コピーした文字", to: ItemGroup.unregisteredID)
+    model = MainModel(store: store, writer: ClipboardWriter(), pasteboard: pasteboard)
+    let events = events
+    model.onClose = { events.closed += 1 }
+    model.resetForOpening()
+  }
+
+  private var names: [String] { model.rows.map(\.name) }
+  private var copied: String? { pasteboard.string(forType: .string) }
+
+  // MARK: - 開く・選ぶ・載せる
+
+  @Test func opensOnAllWithFirstRowSelected() {
+    model.perform(.nextScope); model.setQuery("二")
+    model.resetForOpening()
+    #expect(model.scope == .all)
+    #expect(model.query == "")
+    #expect(model.selectedRow?.name == "一")
+  }
+
+  @Test func useWritesTheFullBodyAndCloses() throws {
+    let long = String(repeating: "長い", count: 1000)
+    try store.updateBody(#require(model.selectedRow).id, long)
+    model.reload()
+    model.perform(.use(plainText: false))
+    #expect(copied == long)
+    #expect(events.closed == 1)
+  }
+
+  @Test func useCountsOnce() throws {
+    let id = try #require(model.selectedRow).id
+    model.perform(.use(plainText: false))
+    #expect(try store.item(id)?.useCount == 1)
+  }
+
+  @Test func copyKeepsTheWindowOpen() {
+    model.perform(.selectNext); model.perform(.copyKeepingOpen)
+    #expect(copied == "二の中身")
+    #expect(events.closed == 0)
+  }
+
+  @Test func numberKeyUsesTheVisibleRow() {
+    model.firstVisibleRow = { 1 }
+    model.perform(.useNth(2))
+    #expect(copied == "三の中身")
+    model.perform(.useNth(9))
+    #expect(events.closed == 1)
+  }
+
+  @Test func selectionStopsAtBothEnds() {
+    model.perform(.selectPrevious)
+    #expect(model.selectedRow?.name == "一")
+    for _ in 0..<9 { model.perform(.selectNext) }
+    #expect(model.selectedRow?.name == "分類なし")
+  }
+
+  @Test func scopesFollowTheListOrder() {
+    #expect(model.scopes == [.all, .group(mail.id), .group(ItemGroup.ungroupedID), .history])
+    for _ in 0..<9 { model.perform(.nextScope) }
+    #expect(model.scope == .history)
+    #expect(model.rows.map(\.preview) == ["コピーした文字"])
+  }
+
+  @Test func searchSelectsTheFirstMatch() {
+    model.setQuery("二")
+    #expect(names == ["二"])
+    #expect(model.selectedRow?.name == "二")
+  }
+
+  @Test func nothingHappensWithoutSelection() {
+    model.setQuery("無い語")
+    for command in [Command.use(plainText: false), .copyKeepingOpen, .editName, .deleteSelection, .moveUp] { model.perform(command) }
+    #expect(copied == nil)
+    #expect(events.closed == 0)
+    #expect(model.emptyState == .noResults("無い語"))
+  }
+
+  // MARK: - 編集
+
+  @Test func editingSavesBothFields() throws {
+    model.perform(.editName)
+    #expect(model.editing == .item(model.selectedRow?.id, .name))
+    #expect(model.draftBody == "一の中身")
+    model.draftName = "新しい名前"
+    model.perform(.switchEditField)
+    #expect(model.editing == .item(model.selectedRow?.id, .body))
+    model.draftBody = "新しい中身"
+    model.perform(.commitEdit)
+    #expect(model.editing == nil)
+    #expect(model.selectedRow?.name == "新しい名前")
+    #expect(model.selectedRow?.preview == "新しい中身")
+  }
+
+  @Test func clearingBodyKeepsTheOldText() throws {
+    let id = try #require(model.selectedRow).id
+    model.perform(.editName)
+    model.draftBody = " \n"
+    model.perform(.commitEdit)
+    #expect(model.editing != nil)
+    #expect(model.status?.isError == true)
+    model.finishEditingBeforeClosing()
+    #expect(model.editing == nil)
+    #expect(try store.item(id)?.body == "一の中身")
+  }
+
+  @Test func escapeRestoresBothFields() throws {
+    let before = try store.item(#require(model.selectedRow).id)
+    model.perform(.editName)
+    model.draftName = "x"; model.draftBody = "y"
+    model.perform(.cancelEdit)
+    #expect(model.editing == nil)
+    #expect(try store.item(before!.id) == before)
+  }
+
+  @Test func closingSavesTheEdit() throws {
+    let id = try #require(model.selectedRow).id
+    model.perform(.editName)
+    model.draftName = "閉じる前に直した"
+    model.finishEditingBeforeClosing()
+    #expect(try store.item(id)?.name == "閉じる前に直した")
+  }
+
+  @Test func historyItemCannotBeEdited() {
+    model.select(scope: .history)
+    model.perform(.editName)
+    #expect(model.editing == nil)
+    #expect(model.status?.isError == true)
+  }
+
+  @Test func newItemInAllGoesToUngrouped() throws {
+    model.perform(.newItem)
+    #expect(model.editing == .item(nil, .name))
+    model.draftName = "追加"; model.draftBody = "追加の中身"
+    model.perform(.commitEdit)
+    #expect(model.selectedRow?.name == "追加")
+    #expect(model.selectedRow?.groupID == ItemGroup.ungroupedID)
+  }
+
+  @Test func newItemGoesToTheOpenGroup() {
+    model.select(scope: .group(mail.id))
+    model.perform(.newItem)
+    model.draftBody = "追加の中身"
+    model.perform(.commitEdit)
+    #expect(model.selectedRow?.groupID == mail.id)
+  }
+
+  @Test func newItemFromHistoryMovesToAll() {
+    model.select(scope: .history)
+    model.perform(.newItem)
+    #expect(model.scope == .all)
+  }
+
+  @Test func cancelledNewItemIsNotStored() throws {
+    let count = try store.rows(in: .all, query: "").count
+    model.perform(.newItem); model.draftName = "途中"
+    model.perform(.cancelEdit)
+    model.perform(.newItem)
+    model.perform(.commitEdit)
+    #expect(model.editing == nil)
+    #expect(try store.rows(in: .all, query: "").count == count)
+  }
+
+  // MARK: - 削除・移動・元に戻す
+
+  @Test func undoRestoresDeletionAndMove() {
+    let before = names
+    model.perform(.deleteSelection)
+    #expect(names == ["二", "三", "分類なし"])
+    #expect(model.selectedRow?.name == "二")
+    model.moveSelection(to: ItemGroup.ungroupedID)
+    #expect(names == ["三", "分類なし", "二"])
+    model.perform(.undo); model.perform(.undo)
+    #expect(names == before)
+    model.perform(.undo)
+    #expect(names == before)
+  }
+
+  @Test func choosingAGroupRegistersHistoryItem() throws {
+    model.select(scope: .history)
+    model.moveSelection(to: mail.id)
+    #expect(model.rows.isEmpty)
+    #expect(try store.rows(in: .group(mail.id), query: "").last?.preview == "コピーした文字")
+  }
+
+  @Test func removeLatestHistoryKeepsSavedItems() throws {
+    model.perform(.removeLatestHistory)
+    #expect(try store.rows(in: .history, query: "").isEmpty)
+    #expect(names.count == 4)
+  }
+
+  // MARK: - 並べ替え
+
+  @Test func itemsMoveInsideAManualGroup() {
+    model.select(scope: .group(mail.id))
+    model.perform(.moveDown)
+    #expect(names == ["二", "一", "三"])
+    model.perform(.moveDown); model.perform(.moveDown)
+    #expect(names == ["二", "三", "一"])
+    model.perform(.moveUp)
+    #expect(names == ["二", "一", "三"])
+  }
+
+  @Test func reorderIsRefusedOutsideManualSort() throws {
+    model.perform(.moveDown)
+    #expect(names == ["一", "二", "三", "分類なし"])
+    #expect(model.status?.isError == true)
+    model.select(scope: .group(mail.id))
+    #expect(model.canReorder)
+    model.setQuery("中身")
+    #expect(!model.canReorder)
+    model.setQuery("")
+    model.perform(.cycleSort)
+    #expect(!model.canReorder)
+  }
+
+  @Test func sortCyclesAndIsRemembered() {
+    model.select(scope: .group(mail.id))
+    model.perform(.cycleSort)
+    #expect(model.sortMode == .name)
+    model.select(scope: .all)
+    #expect(model.sortMode == .manual)
+    model.select(scope: .group(mail.id))
+    #expect(model.sortMode == .name)
+    model.perform(.cycleSort); model.perform(.cycleSort)
+    #expect(model.sortMode == .manual)
+  }
+
+  @Test func historyIgnoresSortKey() throws {
+    model.select(scope: .history)
+    model.perform(.cycleSort)
+    #expect(try store.sortMode(.history) == .manual)
+  }
+
+  // MARK: - グループ
+
+  @Test func newGroupIsNamedThenOpened() throws {
+    model.perform(.newGroup)
+    #expect(model.editing == .group(nil))
+    model.draftName = "コマンド"
+    model.perform(.commitEdit)
+    let added = try #require(try store.groups().last)
+    #expect(added.name == "コマンド")
+    #expect(model.scope == .group(added.id))
+    #expect(model.emptyState == .emptyGroup)
+  }
+
+  @Test func takenGroupNameStaysInTheField() {
+    model.perform(.newGroup)
+    model.draftName = "メール"
+    model.perform(.commitEdit)
+    #expect(model.editing == .group(nil))
+    #expect(model.status?.isError == true)
+    model.finishEditingBeforeClosing()
+    #expect(model.editing == nil)
+    #expect(model.groups.count == 1)
+  }
+
+  @Test func returnInGroupListRenames() {
+    model.select(scope: .group(mail.id)); model.focus = .groups
+    model.perform(.editName)
+    #expect(model.editing == .group(mail.id))
+    model.draftName = "手紙"
+    model.perform(.commitEdit)
+    #expect(model.groups.map(\.name) == ["手紙"])
+  }
+
+  @Test func deleteInGroupListDeletesTheGroup() throws {
+    model.select(scope: .group(mail.id)); model.focus = .groups
+    model.perform(.deleteSelection)
+    #expect(model.groups.isEmpty)
+    #expect(model.scope == .group(ItemGroup.ungroupedID))
+    #expect(names == ["分類なし", "一", "二", "三"])
+  }
+
+  @Test func fixedScopesCannotBeRenamedOrDeleted() {
+    model.focus = .groups
+    for scope in [ListScope.all, .group(ItemGroup.ungroupedID), .history] {
+      model.select(scope: scope)
+      model.perform(.editName); model.perform(.deleteSelection)
+      #expect(model.editing == nil)
+    }
+    #expect(names.count == 1)
+    #expect(model.groups.count == 1)
+  }
+
+  @Test func groupsMoveFromTheGroupList() throws {
+    let command = try store.addGroup(name: "コマンド", icon: "terminal")
+    model.reload()
+    model.select(scope: .group(command.id)); model.focus = .groups
+    model.perform(.moveUp)
+    #expect(model.groups.map(\.name) == ["コマンド", "メール"])
+    model.perform(.moveDown)
+    #expect(model.groups.map(\.name) == ["メール", "コマンド"])
+  }
+
+  // MARK: - 状態の表示
+
+  @Test func emptyStates() throws {
+    #expect(model.emptyState == nil)
+    let empty = MainModel(store: try Store.inMemory(), writer: ClipboardWriter(), pasteboard: pasteboard)
+    empty.resetForOpening()
+    #expect(empty.emptyState == .nothingSaved)
+    empty.select(scope: .history)
+    #expect(empty.emptyState == .emptyHistory)
+    empty.canReadClipboard = { false }
+    #expect(empty.emptyState == .noClipboardAccess)
+    empty.isRecordingPaused = { true }
+    #expect(empty.emptyState == .paused)
+    empty.setQuery("無い語")
+    #expect(empty.emptyState == .noResults("無い語"))
+    empty.perform(.newItem)
+    #expect(empty.emptyState == nil)
+  }
+
+  @Test func historyRowIsReadAsUnregistered() {
+    #expect(model.spokenLabel(for: model.rows[0]) == "一, 一の中身")
+    model.select(scope: .history)
+    let label = model.spokenLabel(for: model.rows[0])
+    #expect(label.contains(L10n.text("scope.unregistered")))
+    #expect(label.contains("コピーした文字"))
+  }
+
+  @Test func newCopyKeepsTheSelection() throws {
+    model.select(scope: .history)
+    let id = model.selectedRow?.id
+    _ = try store.addItem(name: "", body: "後からコピー", to: ItemGroup.unregisteredID, now: .now + 10)
+    model.reload()
+    #expect(model.rows.count == 2)
+    #expect(model.selectedRow?.id == id)
+  }
+}
