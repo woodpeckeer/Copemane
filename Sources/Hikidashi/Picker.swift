@@ -106,7 +106,7 @@ extension MainModel {
     return entries + recordingActions()
   }
 
-  /// 選んだ項目に関わらず使う操作のうち、キーも画面のボタンも無いもの。
+  /// 項目を選ばずに使う、記録の操作。
   private func recordingActions() -> [PickerEntry] {
     let pause = PickerEntry(title: L10n.text(isRecordingPaused() ? "action.resume" : "menu.pause")) { [weak self] in self?.onTogglePause() }
     let settings = PickerEntry(title: L10n.text("history.openSettings")) { [weak self] in self?.onOpenPrivacySettings() }
