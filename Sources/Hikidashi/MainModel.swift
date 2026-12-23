@@ -356,13 +356,13 @@ final class MainModel {
   }
 
   private func beginNewItem() {
+    clearStatus()
     guard finishEditing() else { return }
     query = ""
     if scope == .history { scope = .all }
     reload()
     draftName = ""
     draftBody = ""
-    clearStatus()
     editing = .item(nil, .name)
     onEditingChange()
   }
@@ -542,17 +542,17 @@ final class MainModel {
   // MARK: - グループ
 
   private func beginNewGroup() {
+    clearStatus()
     guard finishEditing() else { return }
     draftName = ""
-    clearStatus()
     editing = .group(nil)
     onEditingChange()
   }
 
   func beginRenamingGroup() {
+    clearStatus()
     guard finishEditing(), let group = selectedGroup else { return }
     draftName = group.name
-    clearStatus()
     editing = .group(group.id)
     onEditingChange()
   }

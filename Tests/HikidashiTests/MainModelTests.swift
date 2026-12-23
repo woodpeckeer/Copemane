@@ -1,5 +1,5 @@
 import AppKit
-import HikidashiCore
+@testable import HikidashiCore
 import Testing
 @testable import Hikidashi
 
@@ -270,11 +270,45 @@ import Testing
   @Test func failedUndoCanBeTriedAgain() throws {
     model.select(scope: .group(mail.id)); model.focus = .groups
     model.perform(.deleteSelection)
-    let other = try store.addGroup(name: mail.name, icon: "tray")
+    try store.queue.write { try $0.execute(sql: "CREATE TRIGGER fail BEFORE INSERT ON itemGroup BEGIN SELECT RAISE(ABORT, ''); END") }
     model.perform(.undo)
     #expect(model.status?.isError == true)
-    try store.deleteGroup(other.id)
+    try store.queue.write { try $0.execute(sql: "DROP TRIGGER fail") }
     model.perform(.undo)
+    #expect(model.groups == [mail])
+  }
+
+  @Test func deletedGroupComesBackEvenIfItsNameIsTaken() {
+    model.select(scope: .group(mail.id)); model.focus = .groups
+    model.perform(.deleteSelection)
+    for name in ["メール", "メール 2"] {
+      model.perform(.newGroup)
+      model.draftName = name
+      model.perform(.commitEdit)
+    }
+    model.perform(.undo)
+    #expect(model.groups.map(\.name).sorted() == ["メール", "メール 2", "メール 3"])
+    #expect(model.selectedGroup?.name == "メール 3")
+    #expect(names == ["一", "二", "三"])
+  }
+
+  @Test func startingAnotherEditTellsThatTheFirstIsNotSaved() {
+    for next in [Command.newItem, .newGroup] {
+      model.perform(.newItem)
+      model.draftName = "名前だけ"
+      model.perform(next)
+      #expect(model.editing != nil)
+      #expect(model.status?.text == L10n.text("status.emptyBody"))
+      model.perform(.cancelEdit)
+    }
+  }
+
+  @Test func leavingAnEmptiedGroupNameKeepsTheOldNameSilently() {
+    model.select(scope: .group(mail.id))
+    model.beginRenamingGroup()
+    model.draftName = " "
+    #expect(model.finishEditing())
+    #expect(model.status == nil)
     #expect(model.groups == [mail])
   }
 

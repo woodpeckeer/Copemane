@@ -208,10 +208,12 @@ public final class Store: Sendable {
   }
 
   /// 削除したグループを作り直し、「グループなし」に残っている項目を元の順番で戻す。
+  /// 同じ名前のグループが増えていたら、名前に番号を付ける。
   public func restoreGroup(_ deleted: DeletedGroup) throws {
     try queue.write { db in
       let group = deleted.group
-      let name = try Self.validGroupName(group.name, except: nil, db)
+      let taken = Set(try Self.groups(db).map(\.name))
+      let name = ([group.name] + (2...taken.count + 2).map { "\(group.name) \($0)" }).first { !taken.contains($0) } ?? group.name
       try db.execute(
         sql: "INSERT INTO itemGroup (id, name, icon, position) VALUES (?, ?, ?, ?)",
         arguments: [group.id, name, group.icon, group.position]
