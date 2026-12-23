@@ -90,13 +90,13 @@ extension MainModel {
   private func itemActions() -> [PickerEntry] {
     var entries: [PickerEntry] = []
     if let row = selectedRow {
-      entries += [
-        action("item.use", "⏎", .use(plainText: false)),
-        action("action.usePlain", "⇧⏎", .use(plainText: true)),
-        action("action.copyKeepOpen", "⌘C", .copyKeepingOpen),
-      ]
+      let isImage = row.image != nil
+      entries.append(action("item.use", "⏎", .use(plainText: false)))
+      if !isImage { entries.append(action("action.usePlain", "⇧⏎", .use(plainText: true))) }
+      entries.append(action("action.copyKeepOpen", "⌘C", .copyKeepingOpen))
       if row.isRegistered, !hasMultipleSelection {
-        entries += [action("action.editName", "⌘E", .editName), action("action.editBody", nil, .editBody)]
+        entries.append(action("action.editName", "⌘E", .editName))
+        if !isImage { entries.append(action("action.editBody", nil, .editBody)) }
       }
       entries.append(action(row.isRegistered ? "action.pickGroup" : "action.register", "⌘G", .pickGroup))
       if canReorder, !hasMultipleSelection {

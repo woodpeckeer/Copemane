@@ -1,4 +1,5 @@
 import AppKit
+import HikidashiCore
 
 /// 一覧の行の中で、名前と中身を直す欄。
 @MainActor
@@ -15,6 +16,10 @@ final class ItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate {
   let nameField = FocusReportingField()
   let bodyView = FocusReportingTextView(usingTextLayoutManager: true)
   private let scroll = FocusRingScrollView()
+  private let thumbnailView = ThumbnailView()
+  private var isImage: Bool { !thumbnailView.isHidden }
+  /// 表示中の行と、名前の位置をそろえる。
+  var leading = ItemCell.leading
   private var height: CGFloat = 0
   private let bodyUndo = UndoManager()
 
@@ -52,11 +57,17 @@ final class ItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate {
 
     addSubview(nameField)
     addSubview(scroll)
+    addSubview(thumbnailView)
+    thumbnailView.isHidden = true
   }
 
   @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-  func load(name: String, body: String) {
+  /// 画像を渡すと、名前だけを直す欄にする。
+  func load(name: String, body: String, image: ItemImage? = nil, thumbnail: NSImage? = nil) {
+    thumbnailView.show(thumbnail, of: image)
+    scroll.isHidden = isImage
+    needsLayout = true
     nameField.stringValue = name
     bodyView.string = body
     bodyUndo.removeAllActions()
@@ -80,8 +91,9 @@ final class ItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate {
   override func layout() {
     super.layout()
     let nameWidth = ItemCell.nameWidth(in: bounds.width)
-    nameField.frame = NSRect(x: ItemCell.leading - 4, y: bounds.height - Self.margin - 24, width: nameWidth + 4, height: 24)
-    let bodyX = Self.bodyX(in: bounds.width)
+    nameField.frame = NSRect(x: leading - 4, y: isImage ? ((bounds.height - 24) / 2).rounded() : bounds.height - Self.margin - 24, width: nameWidth + 4, height: 24)
+    thumbnailView.frame = ItemCell.thumbnailFrame(x: leading + nameWidth + 10, in: bounds)
+    let bodyX = bodyX(in: bounds.width)
     scroll.frame = NSRect(x: bodyX, y: Self.margin, width: bounds.width - bodyX - Self.margin, height: bounds.height - Self.margin * 2)
     updateHeight()
   }
@@ -102,9 +114,10 @@ final class ItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate {
   }
 
   private func measuredHeight(in width: CGFloat) -> CGFloat {
+    if isImage { return ItemCell.imageHeight }
     // 高さは先頭の一部だけで測り、長い中身でも遅くしない。
     let visible = String(bodyView.string.prefix(3000))
-    let textWidth = width - Self.bodyX(in: width) - Self.margin - Self.textPadding * 2
+    let textWidth = width - bodyX(in: width) - Self.margin - Self.textPadding * 2
     let size = (visible as NSString).boundingRect(
       with: NSSize(width: max(textWidth, 50), height: .greatestFiniteMagnitude),
       options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: Self.bodyFont]
@@ -115,8 +128,8 @@ final class ItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     return text.rounded(.up) + 8 + Self.margin * 2
   }
 
-  private static func bodyX(in width: CGFloat) -> CGFloat {
-    ItemCell.leading + ItemCell.nameWidth(in: width) + 10 - textPadding
+  private func bodyX(in width: CGFloat) -> CGFloat {
+    leading + ItemCell.nameWidth(in: width) + 10 - Self.textPadding
   }
 }
 

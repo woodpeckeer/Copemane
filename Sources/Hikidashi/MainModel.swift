@@ -25,8 +25,19 @@ final class MainModel {
   /// 一覧の中の欄で直せる長さ。これより長いと、1 文字打つたびに待たせる。
   static let longestEditableBody = 200_000
   private static let undoLimit = 50
+  /// 元に戻すためにメモリに持つ画像の合計の上限
+  var undoImageBytes = 100_000_000
 
-  private enum Undo { case items([Item]), group(DeletedGroup) }
+  private enum Undo {
+    case items([Item]), group(DeletedGroup)
+
+    var imageBytes: Int {
+      switch self {
+      case .items(let items): items.reduce(0) { $0 + $1.keptImageBytes }
+      case .group: 0
+      }
+    }
+  }
 
   // 画面への通知
   var onReload: () -> Void = {}
@@ -150,8 +161,19 @@ final class MainModel {
 
   func spokenLabel(for row: ItemRow) -> String {
     let parts = [row.isRegistered ? "" : L10n.text("scope.unregistered"), row.name, row.preview]
+    if let image = row.image { return spokenLabel(for: row, image) }
     return parts.filter { !$0.isEmpty }.joined(separator: ", ")
   }
+
+  /// 名前が大きさのままなら、名前は読まない。
+  private func spokenLabel(for row: ItemRow, _ image: ItemImage) -> String {
+    [
+      row.isRegistered ? "" : L10n.text("scope.unregistered"), row.name == image.sizeText ? "" : row.name,
+      L10n.text("item.image.spoken", image.width, image.height), image.byteText,
+    ].filter { !$0.isEmpty }.joined(separator: ", ")
+  }
+
+  func thumbnail(of id: Int64) -> Data? { try? store.thumbnail(id) }
 
   // MARK: - 読み直し
 
@@ -321,15 +343,26 @@ final class MainModel {
   private func copySelection() -> Bool {
     let ids = selectedRows.map(\.id)
     guard !ids.isEmpty else { return false }
+    let hasImage = selectedRows.contains { $0.image != nil }
+    if hasImage, hasMultipleSelection {
+      showError("status.imagesOneByOne")
+      return false
+    }
     return attempt {
-      let bodies = try ids.map { id in
-        guard let item = try store.item(id) else { throw StoreError.notFound }
-        return item.body
+      if hasImage {
+        guard let png = try store.imageData(ids[0]) else { throw StoreError.notFound }
+        writer.write(png: png, to: pasteboard)
+      } else {
+        writer.write(Self.joined(try ids.map(body(of:))), to: pasteboard)
       }
-      writer.write(Self.joined(bodies), to: pasteboard)
       // クリップボードには載せ終えているため、使った回数の保存に失敗しても成功とする。
       for id in ids { try? store.countUse(id) }
     }
+  }
+
+  private func body(of id: Int64) throws -> String {
+    guard let item = try store.item(id) else { throw StoreError.notFound }
+    return item.body
   }
 
   /// 改行でつなぐ。改行で終わる中身の後には、改行を重ねない。
@@ -349,7 +382,7 @@ final class MainModel {
       draftName = item.name
       draftBody = item.body
       clearStatus()
-      editing = .item(item.id, field)
+      editing = .item(item.id, item.image == nil ? field : .name)
       onEditingChange()
     }
   }
@@ -366,8 +399,14 @@ final class MainModel {
     onEditingChange()
   }
 
+  /// 編集しているのが画像なら、画像の行
+  var editingImageRow: ItemRow? {
+    guard case .item(let id?, _) = editing else { return nil }
+    return rows.first { $0.id == id && $0.image != nil }
+  }
+
   func switchEditField() {
-    guard case .item(let id, let field) = editing else { return }
+    guard case .item(let id, let field) = editing, editingImageRow == nil else { return }
     editing = .item(id, field == .name ? .body : .name)
     onEditingChange()
   }
@@ -481,7 +520,9 @@ final class MainModel {
 
   private func remember(_ operation: Undo) {
     undoStack.append(operation)
-    if undoStack.count > Self.undoLimit { undoStack.removeFirst() }
+    while undoStack.count > 1, undoStack.count > Self.undoLimit || undoStack.reduce(0, { $0 + $1.imageBytes }) > undoImageBytes {
+      undoStack.removeFirst()
+    }
     undoesItemsFirst = true
   }
 

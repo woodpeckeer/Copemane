@@ -142,7 +142,7 @@ public final class Store: Sendable {
   public func move(_ ids: [Int64], to groupID: Int64, now: Date) throws -> [Item] {
     try queue.write { db in
       var items = try ids.map { try Self.existingItem($0, db) }.filter { $0.groupID != groupID }
-      // 履歴に移した画像は上限で消えるため、元に戻せるよう中身も返す。
+      // 履歴の画像は上限で消えるため、中身も返す。
       if groupID == ItemGroup.unregisteredID { items = try items.map { try Self.withImageContent($0, db) } }
       for item in items {
         let copiedAt = groupID == ItemGroup.unregisteredID ? now : item.copiedAt
@@ -307,6 +307,24 @@ extension Store {
     ).map(Item.init(row:))
   }
 
+  /// 控えに置く画像のファイル名。中身が同じなら同じ名前になる。
+  static func imageName(for png: Data) -> String { imageName(hash: hash(png)) }
+
+  private static func imageName(hash: Data) -> String { hash.map { String(format: "%02x", $0) }.joined() + ".png" }
+
+  static func registeredImageNames(_ db: Database) throws -> [Int64: String] {
+    try Row.fetchAll(
+      db, sql: "SELECT id, bodyHash FROM item JOIN itemImage ON itemID = id WHERE groupID <> ?", arguments: [ItemGroup.unregisteredID]
+    ).reduce(into: [:]) { $0[$1["id"]] = imageName(hash: $1["bodyHash"]) }
+  }
+
+  func registeredImage(named name: String) throws -> Data? {
+    try queue.read { db in
+      guard let id = try Self.registeredImageNames(db).first(where: { $0.value == name })?.key else { return nil }
+      return try Data.fetchOne(db, sql: "SELECT png FROM itemImage WHERE itemID = ?", arguments: [id])
+    }
+  }
+
   static func existingItem(_ id: Int64, _ db: Database) throws -> Item {
     guard let item = try item(id, db) else { throw StoreError.notFound }
     return item
@@ -462,7 +480,7 @@ extension Store {
 
   // MARK: - 書き込むときに計算して保存する値
 
-  /// 名前の無い項目に付ける名前。文字は最初の行、画像は大きさにする。
+  /// 名前の無い項目に付ける名前。画像は大きさにする。
   private static func name(for item: Item) -> String { item.image?.sizeText ?? firstLine(of: item.body) }
 
   private static func firstLine(of body: String) -> String {
@@ -487,6 +505,9 @@ extension Store {
 }
 
 extension Item {
+  /// 元に戻すために持っている、画像の中身の大きさ
+  public var keptImageBytes: Int { image?.content?.png.count ?? 0 }
+
   fileprivate init(row: Row) {
     self.init(
       id: row["id"], groupID: row["groupID"], name: row["name"], body: row["body"], image: ItemImage(row: row), position: row["position"],
@@ -495,13 +516,16 @@ extension Item {
   }
 
   init(_ content: ImageContent, name: String, groupID: Int64, now: Date) {
-    var image = ItemImage(width: content.width, height: content.height, byteCount: content.png.count)
-    image.content = content
-    self.init(id: 0, groupID: groupID, name: name, body: "", image: image, position: 0, useCount: 0, copiedAt: now)
+    self.init(id: 0, groupID: groupID, name: name, body: "", image: ItemImage(content), position: 0, useCount: 0, copiedAt: now)
   }
 }
 
 extension ItemImage {
+  init(_ content: ImageContent) {
+    self.init(width: content.width, height: content.height, byteCount: content.png.count)
+    self.content = content
+  }
+
   init?(row: Row) {
     guard let width: Int = row["width"] else { return nil }
     self.init(width: width, height: row["height"], byteCount: row["byteCount"])

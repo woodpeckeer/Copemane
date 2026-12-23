@@ -60,6 +60,8 @@ struct SettingsView: View {
       Section(L10n.text("settings.history")) {
         TextField(L10n.text("settings.limit"), value: $settings.rules.limit, format: .number)
           .textFieldStyle(.roundedBorder)
+        TextField(L10n.text("settings.imageLimit"), value: $settings.imageMegabytes, format: .number)
+          .textFieldStyle(.roundedBorder)
         Toggle(L10n.text("settings.universal"), isOn: $settings.rules.recordsUniversalClipboard)
       }
       Section(L10n.text("settings.ignored")) {

@@ -186,13 +186,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     guard let parts, parts.model.finishEditing(), Dialog.confirm(L10n.text("restore.title", files.date(of: file)), detail: L10n.text("restore.detail"), action: L10n.text("restore.confirm"))
     else { return }
     do {
+      let missing = try files.backup.missingImages(in: file)
       try files.backup.restoreKeepingCurrent(file, into: parts.store)
       parts.model.forgetUndo()
       parts.model.reload()
-      Dialog.show(L10n.text("restore.done"))
+      Dialog.show(L10n.text("restore.done"), detail: missingImagesText(missing))
     } catch {
       Dialog.show(L10n.text("restore.failed"))
     }
+  }
+
+  private func missingImagesText(_ count: Int) -> String {
+    count == 0 ? "" : L10n.text("restore.missingImages", count)
   }
 
   // MARK: - 保存データを開けないとき
@@ -215,10 +220,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       case .restore:
         do {
           let (store, used) = try Store.replacingBrokenFile(at: path, withFirstReadableOf: backups, now: .now)
+          let missing = missingImagesText((try? files.backup.missingImages(in: used)) ?? 0)
           let restored = L10n.text("broken.restored", files.date(of: used))
           if isMissing {
-            Dialog.show(restored)
-          } else if Dialog.confirm(restored, detail: L10n.text("broken.kept"), action: L10n.text("broken.show"), cancel: L10n.text("common.ok")) {
+            Dialog.show(restored, detail: missing)
+          } else if Dialog.confirm(restored, detail: [missing, L10n.text("broken.kept")].filter { !$0.isEmpty }.joined(separator: "\n\n"), action: L10n.text("broken.show"), cancel: L10n.text("common.ok")) {
             NSWorkspace.shared.activateFileViewerSelecting([files.database])
           }
           return store

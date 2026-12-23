@@ -15,6 +15,7 @@ public struct ItemImage: Equatable, Sendable {
   }
 
   public var sizeText: String { "\(width) × \(height)" }
+  public var byteText: String { byteCount.formatted(.byteCount(style: .file)) }
 }
 
 /// PNG にそろえた画像と、一覧に出す小さな画像。
@@ -29,7 +30,7 @@ public struct ImageContent: Equatable, Sendable {
   public let width: Int
   public let height: Int
 
-  /// 画像として読めないか、PNG にした後の大きさが上限を超えれば nil。
+  /// 画像として読めないか、PNG で上限を超えれば nil。
   public init?(_ data: Data, maxByteCount: Int = Self.maxByteCount) {
     guard let source = CGImageSourceCreateWithData(data as CFData, nil),
       let png = CGImageSourceGetType(source) as String? == Self.pngType ? data : Self.png(from: source),

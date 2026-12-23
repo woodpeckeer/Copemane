@@ -36,7 +36,7 @@ public enum RecordResult: Equatable, Sendable {
   case added(Int64), movedToTop(Int64), skipped
 }
 
-/// コピーされた文字と画像を履歴に載せるか判断し、載せるものを保存する。
+/// コピーされた文字と画像を、規則に従って履歴に残す。
 public struct HistoryRecorder: Sendable {
   /// コピー元のアプリが、残さないでほしい中身に付ける印（https://nspasteboard.org）。
   private static let privateTypes: Set<String> = [
@@ -67,7 +67,7 @@ public struct HistoryRecorder: Sendable {
     return try record(item, rules: rules)
   }
 
-  /// 画像は、shouldRead を確かめてから読んだものを渡す。
+  /// 種類とコピー元は、先に shouldRead で確かめておく。
   public func record(_ image: ImageContent, rules: RecordingRules, now: Date) throws -> RecordResult {
     guard !rules.isPaused else { return .skipped }
     return try record(Item(image, name: "", groupID: ItemGroup.unregisteredID, now: now), rules: rules)

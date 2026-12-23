@@ -53,17 +53,32 @@ final class ClipboardMonitor {
     let types = Set((pasteboard.types ?? []).map(\.rawValue))
     let source = frontmostApp()
     guard !types.contains(ClipboardWriter.ownType.rawValue),
-      recorder.shouldRead(types: types, sourceBundleID: source, rules: rules()),
-      let text = pasteboard.string(forType: .string),
-      // 種類を調べた後に入れ替わった中身は、次の回に種類から調べ直す。
-      pasteboard.changeCount == lastChangeCount
+      recorder.shouldRead(types: types, sourceBundleID: source, rules: rules())
     else { return }
+    let text = pasteboard.string(forType: .string) ?? ""
+    let hasText = !text.allSatisfy(\.isWhitespace)
+    let image = hasText ? nil : imageData()
+    // 種類を調べた後に入れ替わった中身は、次の回に種類から調べ直す。
+    guard pasteboard.changeCount == lastChangeCount else { return }
 
     do {
-      let copied = CopiedText(text: text, types: types, sourceBundleID: source)
-      if try recorder.record(copied, rules: rules(), now: .now) != .skipped { onChange?() }
+      let result: RecordResult
+      if hasText {
+        result = try recorder.record(CopiedText(text: text, types: types, sourceBundleID: source), rules: rules(), now: .now)
+      } else if let content = image.flatMap({ ImageContent($0) }) {
+        result = try recorder.record(content, rules: rules(), now: .now)
+      } else {
+        return
+      }
+      if result != .skipped { onChange?() }
     } catch {
       Self.log.error("履歴を保存できない: \(String(describing: type(of: error)), privacy: .public)")
     }
+  }
+
+  /// ファイルのコピーに付く画像はアイコンなので、読まない。
+  private func imageData() -> Data? {
+    guard pasteboard.availableType(from: [.fileURL]) == nil else { return nil }
+    return pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff)
   }
 }

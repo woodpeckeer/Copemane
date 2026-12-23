@@ -166,3 +166,7 @@
 "item.selected" = "選択";
 "item.notSelected" = "選択していません";
 "item.heading" = "見出し";
+"settings.imageLimit" = "履歴の画像の合計（MB）";
+"status.imagesOneByOne" = "画像は1件ずつコピーしてください";
+"item.image.spoken" = "画像, 幅 %d、高さ %d ピクセル";
+"restore.missingImages" = "%d件の画像は、バックアップのファイルがないか壊れているため復元できませんでした";

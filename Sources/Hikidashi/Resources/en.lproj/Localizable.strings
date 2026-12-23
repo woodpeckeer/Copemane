@@ -166,3 +166,7 @@
 "item.selected" = "selected";
 "item.notSelected" = "not selected";
 "item.heading" = "heading";
+"settings.imageLimit" = "Total size of images in history (MB)";
+"status.imagesOneByOne" = "Copy images one at a time";
+"item.image.spoken" = "image, %d by %d pixels";
+"restore.missingImages" = "%d images could not be restored because their backup files are missing or damaged";
