@@ -112,6 +112,48 @@ import Testing
     #expect(body.undoManager?.canUndo == false)
   }
 
+  @Test func switchingGroupsShowsWhatHappenedToTheEdit() {
+    model.perform(.newItem)
+    controller.items.editor.nameField.stringValue = "名前だけ"
+    model.select(scope: .group(mail.id))
+    #expect(model.scope == .group(mail.id))
+    #expect(controller.statusLabel.stringValue == L10n.text("status.emptyBody"))
+
+    model.perform(.editName)
+    controller.items.editor.nameField.stringValue = "直した名前"
+    model.select(scope: .all)
+    #expect(controller.statusLabel.stringValue == L10n.text("status.saved"))
+    model.select(scope: .history)
+    #expect(controller.statusLabel.stringValue != L10n.text("status.saved"))
+  }
+
+  @Test func leavingADuplicateGroupNameTellsThatItIsNotSaved() throws {
+    _ = try store.addGroup(name: "仕事", icon: "tray")
+    model.select(scope: .group(mail.id))
+    model.beginRenamingGroup()
+    controller.groupList.editingField?.stringValue = "仕事"
+    model.select(scope: .all)
+    #expect(model.scope == .all)
+    #expect(model.groups.map(\.name).contains(mail.name))
+    #expect(controller.statusLabel.stringValue == L10n.text("status.groupNameTaken"))
+  }
+
+  @Test func rightClickingAnotherGroupTellsThatTheEditIsNotSaved() {
+    model.perform(.newItem)
+    controller.items.editor.nameField.stringValue = "名前だけ"
+    #expect(!controller.groupList.menuEntries(1).isEmpty)
+    #expect(model.scope == .group(mail.id))
+    #expect(controller.statusLabel.stringValue == L10n.text("status.emptyBody"))
+  }
+
+  @Test func quitWorksWhileTheActionsAreShown() {
+    var quits = 0
+    model.onQuit = { quits += 1 }
+    model.perform(.showActions)
+    #expect(press("q", 12, .command))
+    #expect(quits == 1)
+  }
+
   @Test func editorOpensAgainAfterReopening() {
     let table = controller.items.table
     for _ in 0..<2 {

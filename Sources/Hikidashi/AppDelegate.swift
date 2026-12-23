@@ -69,6 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     model.isRecordingPaused = { settings.rules.isPaused }
     model.onTogglePause = { [weak self] in self?.togglePause() }
     model.onOpenSettings = { [weak self] in self?.openSettings() }
+    model.onQuit = { NSApp.terminate(nil) }
     model.onImport = { [weak self] in self?.importFromMaccy() }
     model.onOpenPrivacySettings = { [weak self] in self?.openPrivacySettings() }
     monitor.onChange = { if panel.isOpen { model.reload() } }
@@ -112,7 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       .separator(),
       NSMenuItem(title: L10n.text("menu.settings"), action: #selector(openSettings), keyEquivalent: ""),
       .separator(),
-      NSMenuItem(title: L10n.text("menu.quit"), action: #selector(quit), keyEquivalent: ""),
+      NSMenuItem(title: L10n.text("menu.quit"), action: #selector(quit), keyEquivalent: "q"),
     ]
     for menuItem in menu.items { menuItem.target = self }
     item.menu = menu

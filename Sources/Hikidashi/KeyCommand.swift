@@ -5,7 +5,7 @@ enum Command: Equatable {
   case use(plainText: Bool), useNth(Int), copyKeepingOpen
   case editName, editBody, newItem, deleteSelection, undo, moveUp, moveDown
   case commitEdit, cancelEdit, switchEditField, insertNewline
-  case newGroup, pickGroup, showActions, cycleSort, openSettings, focusNext, focusPrevious, removeLatestHistory, close
+  case newGroup, pickGroup, showActions, cycleSort, openSettings, focusNext, focusPrevious, removeLatestHistory, close, quit
 }
 
 enum Focus { case search, items, groups }
@@ -39,12 +39,18 @@ private func editingCommand(_ event: NSEvent, _ modifiers: NSEvent.ModifierFlags
   case (KeyCode.return, .option): .insertNewline
   case (KeyCode.escape, []): .cancelEdit
   case (KeyCode.tab, []), (KeyCode.tab, .shift): .switchEditField
-  default: isCloseKey(event) ? .close : nil
+  default: windowCommand(event)
   }
 }
 
-func isCloseKey(_ event: NSEvent) -> Bool {
-  event.modifierFlags.intersection([.command, .option, .shift, .control]) == .command && event.charactersIgnoringModifiers?.lowercased() == "w"
+/// 常に効くキー
+func windowCommand(_ event: NSEvent) -> Command? {
+  guard event.modifierFlags.intersection([.command, .option, .shift, .control]) == .command else { return nil }
+  return switch event.charactersIgnoringModifiers?.lowercased() {
+  case "w": .close
+  case "q": .quit
+  default: nil
+  }
 }
 
 private func specialKeyCommand(_ event: NSEvent, _ modifiers: NSEvent.ModifierFlags, _ context: KeyContext) -> Command? {
@@ -84,8 +90,8 @@ private func letterCommand(_ event: NSEvent, _ modifiers: NSEvent.ModifierFlags,
   case ("[", .command): return .previousScope
   case ("]", .command): return .nextScope
   case (",", .command): return .openSettings
-  case ("w", .command): return .close
   default:
+    if let command = windowCommand(event) { return command }
     guard modifiers == .command, let number = Int(key), (1...9).contains(number) else { return nil }
     return .useNth(number)
   }
