@@ -91,6 +91,14 @@ import Testing
     #expect(try history.isEmpty)
   }
 
+  @Test(arguments: [("public.jpeg", NSBitmapImageRep.FileType.jpeg), ("com.compuserve.gif", .gif)])
+  func otherImageFormatsAreRecordedAsPNG(type: String, format: NSBitmapImageRep.FileType) throws {
+    copy([.init(type): image(width: 30, format)])
+    let id = try #require(try history.first).id
+    #expect(try history.first?.image?.width == 30)
+    #expect(try store.imageData(id)?.starts(with: [0x89, 0x50, 0x4E, 0x47]) == true)
+  }
+
   // MARK: - コピー
 
   @Test(arguments: [Command.use, .useNth(1), .copyKeepingOpen])

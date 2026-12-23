@@ -64,6 +64,14 @@ import Testing
     #expect(try backup.list().isEmpty)
   }
 
+  @Test func earlierBackupStaysWhenImagesCannotBeWritten() throws {
+    let file = try run()
+    try FileManager.default.removeItem(at: images)
+    try Data().write(to: images)
+    #expect(throws: (any Error).self) { try self.run(day: 1) }
+    #expect(try backup.list().map(\.lastPathComponent) == [file.lastPathComponent])
+  }
+
   @Test func otherItemsAreRestoredWithoutTheImageFile() throws {
     let file = try run()
     try Data("壊れた画像".utf8).write(to: imageFiles()[0])

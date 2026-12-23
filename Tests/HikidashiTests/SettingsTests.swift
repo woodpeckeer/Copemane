@@ -97,6 +97,22 @@ import Testing
     #expect(try store.rows(in: .history, query: "").count == 3)
   }
 
+  @Test func returnAppliesTheLimit() throws {
+    let settings = try settingsWithHistory()
+    let window = settingsWindow(settings)
+    let field = try #require(fields(in: window.contentView!).first { $0.stringValue == "200" })
+    window.makeFirstResponder(field)
+    let editor = try #require(field.currentEditor() as? NSTextView)
+    editor.selectAll(nil)
+    editor.insertText("3", replacementRange: editor.selectedRange())
+    wait()
+    #expect(settings.rules.limit == 200)
+    editor.doCommand(by: #selector(NSResponder.insertNewline))
+    wait()
+    #expect(settings.rules.limit == 3)
+    #expect(try store.rows(in: .history, query: "").count == 3)
+  }
+
   @Test(arguments: [("", #selector(NSResponder.insertNewline)), ("3", #selector(NSResponder.cancelOperation))])
   func anEmptyOrCancelledLimitIsNotApplied(typed: String, key: Selector) throws {
     let settings = try settingsWithHistory()
