@@ -11,9 +11,9 @@ final class AppSettings {
     static let universalClipboard = "recordsUniversalClipboard", paused = "isPaused"
   }
 
-  /// 1 枚の上限まで残せる大きさ
-  private static let minimumImageBytes = ImageContent.maxByteCount
   private static let megabyte = 1_000_000
+  /// 下限は、1 枚の上限まで残せる大きさ
+  private static let imageMegabytesRange = ImageContent.maxByteCount / megabyte...1_000_000
 
   @ObservationIgnored var onChange: () -> Void = {}
   @ObservationIgnored private let defaults: UserDefaults
@@ -26,7 +26,7 @@ final class AppSettings {
       let old = storedRules
       storedRules = newValue
       storedRules.limit = max(newValue.limit, 1)
-      storedRules.imageBytes = max(newValue.imageBytes, Self.minimumImageBytes)
+      storedRules.imageBytes = Self.imageBytes(megabytes: newValue.imageBytes / Self.megabyte)
       save()
       if storedRules.limit < old.limit { try? recorder.trim(to: storedRules.limit) }
       if storedRules.imageBytes < old.imageBytes { try? recorder.trimImages(to: storedRules.imageBytes) }
@@ -36,7 +36,7 @@ final class AppSettings {
 
   var imageMegabytes: Int {
     get { rules.imageBytes / Self.megabyte }
-    set { rules.imageBytes = min(newValue, 1_000_000) * Self.megabyte }
+    set { rules.imageBytes = Self.imageBytes(megabytes: newValue) }
   }
 
   init(defaults: UserDefaults, recorder: HistoryRecorder) {
@@ -45,11 +45,15 @@ final class AppSettings {
     let initial = RecordingRules()
     storedRules = RecordingRules(
       limit: max(defaults.object(forKey: Key.limit) as? Int ?? initial.limit, 1),
-      imageBytes: (defaults.object(forKey: Key.imageMegabytes) as? Int).map { $0 * Self.megabyte } ?? initial.imageBytes,
+      imageBytes: (defaults.object(forKey: Key.imageMegabytes) as? Int).map(Self.imageBytes(megabytes:)) ?? initial.imageBytes,
       ignoredApps: Set(defaults.stringArray(forKey: Key.ignoredApps) ?? []),
       recordsUniversalClipboard: defaults.object(forKey: Key.universalClipboard) as? Bool ?? initial.recordsUniversalClipboard,
       isPaused: defaults.bool(forKey: Key.paused)
     )
+  }
+
+  private static func imageBytes(megabytes: Int) -> Int {
+    min(max(megabytes, imageMegabytesRange.lowerBound), imageMegabytesRange.upperBound) * megabyte
   }
 
   private func save() {

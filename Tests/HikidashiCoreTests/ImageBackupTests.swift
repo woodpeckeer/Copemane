@@ -3,7 +3,7 @@ import Testing
 @testable import HikidashiCore
 
 @Suite final class ImageBackupTests {
-  /// アプリと同じく、保存データのフォルダの中に控えのフォルダを置く。
+  /// アプリと同じ、保存データと控えの置き場所
   let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
   let store: Store
   let backup: Backup
@@ -20,7 +20,9 @@ import Testing
   deinit { try? FileManager.default.removeItem(at: folder) }
 
   private func run(day: Int = 0) throws -> URL {
-    try #require(try backup.runIfNeeded(store: store, now: start + Double(day) * 86_400))
+    let file = try #require(try backup.runIfNeeded(store: store, now: start + Double(day) * 86_400))
+    try backup.removeUnusedImages()
+    return file
   }
   private func imageFiles() throws -> [URL] {
     try FileManager.default.contentsOfDirectory(at: images, includingPropertiesForKeys: nil)
@@ -35,8 +37,7 @@ import Testing
   @Test func imageIsRestored() throws {
     let file = try run()
     let other = try Store.inMemory()
-    #expect(try backup.missingImages(in: file) == 0)
-    try backup.restore(file, into: other)
+    #expect(try backup.restore(file, into: other) == 0)
     #expect(try other.rows(in: .all, query: "").map(\.name) == ["図", "文"])
     #expect(try imageData(in: other) == [image.png, nil])
   }
@@ -53,7 +54,7 @@ import Testing
     _ = try run()
     try Data("書きかけ".utf8).write(to: imageFiles()[0])
     let file = try run(day: 1)
-    #expect(try backup.missingImages(in: file) == 0)
+    #expect(try backup.restore(file, into: Store.inMemory()) == 0)
   }
 
   @Test func backupIsNotMadeWithoutItsImages() throws {
@@ -66,10 +67,23 @@ import Testing
   @Test func otherItemsAreRestoredWithoutTheImageFile() throws {
     let file = try run()
     try Data("壊れた画像".utf8).write(to: imageFiles()[0])
-    #expect(try backup.missingImages(in: file) == 1)
     let other = try Store.inMemory()
-    try backup.restore(file, into: other)
+    #expect(try backup.restore(file, into: other) == 1)
     #expect(try other.rows(in: .all, query: "").map(\.name) == ["文"])
+  }
+
+  @Test func imageStillInTheCurrentDataIsNotMissing() throws {
+    let file = try run()
+    try FileManager.default.removeItem(at: imageFiles()[0])
+    #expect(try backup.restoreKeepingCurrent(file, into: store) == 0)
+    #expect(try imageData(in: store) == [image.png, nil])
+  }
+
+  @Test func imagesAreKeptWhileABackupIsUnreadable() throws {
+    let file = try run()
+    try Data("{".utf8).write(to: file)
+    #expect(throws: (any Error).self) { try self.backup.removeUnusedImages() }
+    #expect(try imageFiles().count == 1)
   }
 
   @Test func onlyTheSameImageLeavesTheHistory() throws {
@@ -115,7 +129,8 @@ import Testing
     let file = try run()
     let path = folder.appending(path: "hikidashi.sqlite").path
     try Data(repeating: 0x41, count: 5000).write(to: URL(filePath: path))
-    let restored = try Store.replacingBrokenFile(at: path, with: file, now: start)
+    let (restored, missingImages) = try Store.replacingBrokenFile(at: path, with: file, now: start)
+    #expect(missingImages == 0)
     #expect(try imageData(in: restored) == [image.png, nil])
   }
 

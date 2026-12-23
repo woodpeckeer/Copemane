@@ -67,9 +67,8 @@ public struct HistoryRecorder: Sendable {
     return try record(item, rules: rules)
   }
 
-  /// 呼ぶ前に shouldRead を確かめる。
-  public func record(_ image: ImageContent, rules: RecordingRules, now: Date) throws -> RecordResult {
-    guard !rules.isPaused else { return .skipped }
+  public func record(_ image: ImageContent, types: Set<String>, sourceBundleID: String?, rules: RecordingRules, now: Date) throws -> RecordResult {
+    guard shouldRead(types: types, sourceBundleID: sourceBundleID, rules: rules) else { return .skipped }
     return try record(Item(image, name: "", groupID: ItemGroup.unregisteredID, now: now), rules: rules)
   }
 

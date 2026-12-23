@@ -17,7 +17,7 @@ final class ItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate {
   let bodyView = FocusReportingTextView(usingTextLayoutManager: true)
   private let scroll = FocusRingScrollView()
   private let thumbnailView = ThumbnailView()
-  private var isImage: Bool { !thumbnailView.isHidden }
+  private var isImage = false
   /// 表示中の行と、名前の位置をそろえる。
   var leading = ItemCell.leading
   private var height: CGFloat = 0
@@ -65,6 +65,7 @@ final class ItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate {
 
   /// 画像を渡すと、名前だけを直す欄にする。
   func load(name: String, body: String, image: ItemImage? = nil, thumbnail: NSImage? = nil) {
+    isImage = image != nil
     thumbnailView.show(thumbnail, of: image)
     scroll.isHidden = isImage
     needsLayout = true

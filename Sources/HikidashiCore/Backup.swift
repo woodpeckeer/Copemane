@@ -39,7 +39,6 @@ public struct Backup: Sendable {
 
     try write(contents, from: store, to: file)
     for old in try list().dropFirst(Self.keptFiles) { try FileManager.default.removeItem(at: old) }
-    try removeUnusedImages()
     return file
   }
 
@@ -84,13 +83,8 @@ public struct Backup: Sendable {
     return data
   }
 
-  /// 控えのうち、ファイルが無いか壊れていて戻せない画像の数
-  public func missingImages(in file: URL) throws -> Int {
-    let folder = Self.imageFolder(beside: file)
-    return try Self.decode(file).items.compactMap(\.image).count { Self.image($0, in: folder) == nil }
-  }
-
-  private func removeUnusedImages() throws {
+  /// どの控えからも使わない画像を消す。
+  public func removeUnusedImages() throws {
     let files = FileManager.default, folder = images
     guard files.fileExists(atPath: folder.path) else { return }
     // 読めない控えがあれば、ここで止めて画像を残す。
@@ -115,8 +109,9 @@ public struct Backup: Sendable {
     FileManager.default.fileExists(atPath: beforeRestoreFile.path) ? beforeRestoreFile : nil
   }
 
-  /// 今のデータを残してから、控えの内容に入れ替える。
-  public func restoreKeepingCurrent(_ file: URL, into store: Store) throws {
+  /// 今のデータを残してから、控えの内容に入れ替える。戻せなかった画像の数を返す。
+  @discardableResult
+  public func restoreKeepingCurrent(_ file: URL, into store: Store) throws -> Int {
     let contents = try Self.decode(file)
     let current = try Self.read(from: store)
     // グループだけのデータで、前に残した項目を上書きしない。
@@ -124,12 +119,13 @@ public struct Backup: Sendable {
     if !current.items.isEmpty || (!current.groups.isEmpty && !keepsItems) {
       try write(current, from: store, to: beforeRestoreFile)
     }
-    try Self.replace(with: contents, imagesIn: Self.imageFolder(beside: file), in: store)
+    return try Self.replace(with: contents, imagesIn: Self.imageFolder(beside: file), in: store)
   }
 
   /// 登録した項目とグループを、控えの内容に入れ替える。履歴は残す。
-  /// 戻せない画像の項目は飛ばす。
-  public func restore(_ file: URL, into store: Store) throws {
+  /// 画像を読めない項目は飛ばし、飛ばした数を返す。
+  @discardableResult
+  public func restore(_ file: URL, into store: Store) throws -> Int {
     try Self.replace(with: Self.decode(file), imagesIn: Self.imageFolder(beside: file), in: store)
   }
 
@@ -139,8 +135,9 @@ public struct Backup: Sendable {
     return contents
   }
 
-  private static func replace(with contents: Contents, imagesIn folder: URL, in store: Store) throws {
+  private static func replace(with contents: Contents, imagesIn folder: URL, in store: Store) throws -> Int {
     try store.queue.write { db in
+      var missingImages = 0
       let fixed: StatementArguments = [ItemGroup.unregisteredID, ItemGroup.ungroupedID]
       try db.execute(sql: "DELETE FROM item WHERE groupID <> ?", arguments: [ItemGroup.unregisteredID])
       try db.execute(sql: "DELETE FROM itemGroup WHERE id NOT IN (?, ?)", arguments: fixed)
@@ -155,7 +152,10 @@ public struct Backup: Sendable {
       for saved in contents.items {
         var image: ItemImage?
         if let name = saved.image {
-          guard let content = Self.image(name, in: folder).flatMap({ ImageContent($0, maxByteCount: .max) }) else { continue }
+          guard let content = Self.image(name, in: folder).flatMap({ ImageContent($0, maxByteCount: .max) }) else {
+            missingImages += 1
+            continue
+          }
           image = ItemImage(content)
         }
         let item = Item(
@@ -172,6 +172,7 @@ public struct Backup: Sendable {
       for (scope, mode) in contents.sorts {
         try db.execute(sql: "INSERT INTO scopeSort (scope, mode) VALUES (?, ?)", arguments: [scope, mode])
       }
+      return missingImages
     }
   }
 

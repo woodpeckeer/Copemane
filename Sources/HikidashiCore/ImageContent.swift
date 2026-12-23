@@ -1,7 +1,7 @@
 import Foundation
 import ImageIO
 
-/// 画像の大きさ。中身は、項目を消す操作の結果だけが持つ。
+/// 画像の大きさ。一覧では中身を持たない。
 public struct ItemImage: Equatable, Sendable {
   public let width: Int
   public let height: Int
@@ -39,7 +39,9 @@ public struct ImageContent: Equatable, Sendable {
       let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int,
       let thumbnail = Self.thumbnail(of: source)
     else { return nil }
-    self.init(png: png, thumbnail: thumbnail, width: width, height: height)
+    // 横に倒して保存された画像は、見える向きの縦横にする。
+    let isRotated = (5...8).contains(properties[kCGImagePropertyOrientation] as? Int ?? 1)
+    self.init(png: png, thumbnail: thumbnail, width: isRotated ? height : width, height: isRotated ? width : height)
   }
 
   init(png: Data, thumbnail: Data, width: Int, height: Int) {

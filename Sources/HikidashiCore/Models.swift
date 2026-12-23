@@ -74,5 +74,5 @@ public enum SortMode: String, CaseIterable, Sendable {
 }
 
 public enum StoreError: Error, Equatable {
-  case emptyBody, emptyGroupName, duplicateGroupName, fixedGroup, unregisteredItem, notFound
+  case emptyBody, emptyGroupName, duplicateGroupName, fixedGroup, unregisteredItem, notFound, missingImage
 }

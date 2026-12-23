@@ -37,7 +37,7 @@ import Testing
   @Test func restoringKeepsTheBrokenFile() throws {
     let broken = Data(repeating: 0x41, count: 5000)
     try broken.write(to: URL(filePath: path))
-    let store = try Store.replacingBrokenFile(at: path, with: makeBackup(), now: .now)
+    let store = try Store.replacingBrokenFile(at: path, with: makeBackup(), now: .now).store
     #expect(try store.rows(in: .all, query: "").map(\.name) == ["控え"])
     let kept = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter { $0.lastPathComponent.contains("broken") }
     #expect(kept.count == 1)
@@ -49,7 +49,7 @@ import Testing
     let bad = folder.appending(path: "bad.json")
     try Data("{".utf8).write(to: bad)
     let good = try makeBackup()
-    let (store, used) = try Store.replacingBrokenFile(at: path, withFirstReadableOf: [bad, good], now: .now)
+    let (store, used, _) = try Store.replacingBrokenFile(at: path, withFirstReadableOf: [bad, good], now: .now)
     #expect(used == good)
     #expect(try store.rows(in: .all, query: "").map(\.name) == ["控え"])
   }

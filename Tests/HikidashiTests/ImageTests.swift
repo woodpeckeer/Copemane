@@ -75,12 +75,15 @@ import Testing
     let monitor = ClipboardMonitor(
       pasteboard: pasteboard, recorder: HistoryRecorder(store: store), rules: { rules }, frontmostApp: { "com.example.secret" })
     pasteboard.clearContents()
-    let item = NSPasteboardItem()
-    item.setData(image(), forType: .png)
+    let item = NSPasteboardItem(), provider = ImageReadCounter(image: image())
+    item.setDataProvider(provider, forTypes: [.png])
     item.setData(Data(), forType: .init("com.apple.is-remote-clipboard"))
     pasteboard.writeObjects([item])
     monitor.check()
+    #expect(provider.reads == 0)
     #expect(try history.isEmpty)
+    #expect(pasteboard.data(forType: .png) != nil)
+    #expect(provider.reads == 1)
   }
 
   @Test func brokenImageIsNotRecorded() throws {
@@ -180,5 +183,17 @@ import Testing
     #expect(model.spokenLabel(for: model.rows[0]).hasPrefix("図, " + L10n.text("item.image.spoken", 30, 20)))
     try register(width: 40, name: "")
     #expect(!model.spokenLabel(for: model.rows[1]).contains("×"))
+  }
+}
+
+/// 画像を読まれた回数を数える。
+private final class ImageReadCounter: NSObject, NSPasteboardItemDataProvider {
+  nonisolated(unsafe) var reads = 0
+  private let image: Data
+  init(image: Data) { self.image = image }
+
+  func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {
+    reads += 1
+    item.setData(image, forType: type)
   }
 }

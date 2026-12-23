@@ -17,7 +17,7 @@ import Testing
 
   @discardableResult
   private func record(_ image: ImageContent, at seconds: Double = 0, rules: RecordingRules = .init()) throws -> RecordResult {
-    try recorder.record(image, rules: rules, now: time(seconds))
+    try recorder.record(image, types: [], sourceBundleID: nil, rules: rules, now: time(seconds))
   }
 
   private var historySizes: [Int?] {
@@ -42,6 +42,14 @@ import Testing
     let source = try #require(CGImageSourceCreateWithData(image.png as CFData, nil))
     let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
     #expect((properties?[kCGImagePropertyDPIWidth] as? Double)?.rounded() == 144)
+  }
+
+  @Test func rotatedImageHasTheVisibleSize() throws {
+    let image = try #require(ImageContent(TestImage.data(width: 300, height: 100, type: "public.tiff", orientation: 6)))
+    let small = try #require(ImageContent(image.thumbnail))
+    #expect(image.width == 100)
+    #expect(image.height == 300)
+    #expect(small.width < small.height)
   }
 
   @Test func thumbnailIsSmallerThanTheImage() throws {
@@ -163,6 +171,14 @@ import Testing
     try store.restore(deleted)
     #expect(try store.imageData(id) == image.png)
     #expect(try store.thumbnail(id) == image.thumbnail)
+  }
+
+  @Test func imageWithoutItsDataIsNotRestoredAsText() throws {
+    let id = try store.addImage(TestImage.content(width: 30), name: "図", to: ItemGroup.ungroupedID).id
+    let withoutData = try #require(try store.item(id))
+    try store.delete([id])
+    #expect(throws: StoreError.missingImage) { try self.store.restore([withoutData]) }
+    #expect(try store.item(id) == nil)
   }
 
   @Test func imageTrimmedAfterUnregisteringIsRestored() throws {

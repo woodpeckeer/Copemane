@@ -401,7 +401,8 @@ extension Store {
       ]
     )
     let id = db.lastInsertedRowID
-    if let image = item.image?.content {
+    if item.image != nil {
+      guard let image = item.image?.content else { throw StoreError.missingImage }
       try db.execute(
         sql: "INSERT INTO itemImage (itemID, width, height, byteCount, thumbnail, png) VALUES (?, ?, ?, ?, ?, ?)",
         arguments: [id, image.width, image.height, image.png.count, image.thumbnail, image.png]

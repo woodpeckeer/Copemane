@@ -51,7 +51,7 @@
 "hint.item" = "⏎ Copy　⌘E Edit　⌘G Group　⌘K Actions";
 "hint.history" = "⏎ Copy　⌘G Save　⌘K Actions";
 "hint.editing" = "⏎ Save　⇥ Next Field　⌥⏎ New Line　esc Cancel";
-"hint.editingGroup" = "⏎ Save　esc Cancel";
+"hint.editingName" = "⏎ Save　esc Cancel";
 "hint.picker" = "↑↓ Select　⏎ Choose　esc Close";
 "hint.group" = "⏎ Rename　⌘⌫ Delete　⌘K Actions";
 "empty.none" = "Nothing saved yet";

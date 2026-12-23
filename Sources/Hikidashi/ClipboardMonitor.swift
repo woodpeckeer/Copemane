@@ -58,7 +58,7 @@ final class ClipboardMonitor {
     let text = pasteboard.string(forType: .string) ?? ""
     let hasText = !text.allSatisfy(\.isWhitespace)
     let image = hasText ? nil : imageData()
-    // 種類を調べた後に入れ替わった中身は、次の回に種類から調べ直す。
+    // 途中で入れ替わった中身は、次の回に種類から調べ直す。
     guard pasteboard.changeCount == lastChangeCount else { return }
 
     do {
@@ -66,7 +66,7 @@ final class ClipboardMonitor {
       if hasText {
         result = try recorder.record(CopiedText(text: text, types: types, sourceBundleID: source), rules: rules(), now: .now)
       } else if let content = image.flatMap({ ImageContent($0) }) {
-        result = try recorder.record(content, rules: rules(), now: .now)
+        result = try recorder.record(content, types: types, sourceBundleID: source, rules: rules(), now: .now)
       } else {
         return
       }

@@ -160,8 +160,8 @@ final class MainModel {
   }
 
   func spokenLabel(for row: ItemRow) -> String {
-    let parts = [row.isRegistered ? "" : L10n.text("scope.unregistered"), row.name, row.preview]
     if let image = row.image { return spokenLabel(for: row, image) }
+    let parts = [row.isRegistered ? "" : L10n.text("scope.unregistered"), row.name, row.preview]
     return parts.filter { !$0.isEmpty }.joined(separator: ", ")
   }
 
@@ -668,7 +668,7 @@ final class MainModel {
     case .emptyGroupName: showError("status.groupNameEmpty")
     case .duplicateGroupName: showError("status.groupNameTaken")
     case .unregisteredItem: showError("status.historyReadOnly")
-    case .fixedGroup, .notFound, nil: showError("status.saveFailed")
+    case .fixedGroup, .notFound, .missingImage, nil: showError("status.saveFailed")
     }
   }
 }

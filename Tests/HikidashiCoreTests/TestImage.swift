@@ -5,7 +5,7 @@ import ImageIO
 
 /// 試験用の画像を作る。
 enum TestImage {
-  static func data(width: Int, height: Int, type: String = "public.png", dpi: Double = 72, red: CGFloat = 0.8) -> Data {
+  static func data(width: Int, height: Int, type: String = "public.png", dpi: Double = 72, red: CGFloat = 0.8, orientation: Int = 1) -> Data {
     let context = CGContext(
       data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -13,7 +13,9 @@ enum TestImage {
     context.fill(CGRect(x: 0, y: 0, width: width / 2, height: height))
     let data = NSMutableData()
     let destination = CGImageDestinationCreateWithData(data, type as CFString, 1, nil)!
-    let properties = [kCGImagePropertyDPIWidth: dpi, kCGImagePropertyDPIHeight: dpi] as CFDictionary
+    let properties = [
+      kCGImagePropertyDPIWidth: dpi, kCGImagePropertyDPIHeight: dpi, kCGImagePropertyOrientation: orientation,
+    ] as [CFString: Any] as CFDictionary
     CGImageDestinationAddImage(destination, context.makeImage()!, properties)
     CGImageDestinationFinalize(destination)
     return data as Data

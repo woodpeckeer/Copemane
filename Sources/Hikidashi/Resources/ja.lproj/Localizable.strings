@@ -51,7 +51,7 @@
 "hint.item" = "⏎ 載せる　⌘E 直す　⌘G グループ　⌘K 操作";
 "hint.history" = "⏎ 載せる　⌘G 登録　⌘K 操作";
 "hint.editing" = "⏎ 保存　⇥ 次の欄　⌥⏎ 改行　esc 取り消し";
-"hint.editingGroup" = "⏎ 保存　esc 取り消し";
+"hint.editingName" = "⏎ 保存　esc 取り消し";
 "hint.picker" = "↑↓ 選ぶ　⏎ 決定　esc 閉じる";
 "hint.group" = "⏎ 名前を変える　⌘⌫ 削除　⌘K 操作";
 "empty.none" = "まだ何も登録していません";
