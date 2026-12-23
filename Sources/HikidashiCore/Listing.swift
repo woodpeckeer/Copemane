@@ -69,7 +69,7 @@ extension [ItemRow] {
 }
 
 extension Array {
-  /// 隣り合う、同じ組の要素のまとまり
+  /// 連続する同じ組の要素
   fileprivate func chunked(by isSameChunk: (Element, Element) -> Bool) -> [[Element]] {
     reduce(into: []) { chunks, element in
       if let last = chunks.last?.last, isSameChunk(last, element) { chunks[chunks.count - 1].append(element) } else { chunks.append([element]) }
