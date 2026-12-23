@@ -124,10 +124,24 @@ import Testing
     items.table.selectRowIndexes([45], byExtendingSelection: true)
     items.table.scrollRowToVisible(0)
     let position = items.contentView.bounds.minY
+    items.table.pressedRow = 0
     items.table.deselectRow(0)
     #expect(items.contentView.bounds.minY == position)
     #expect(model.selectedIDs == [ids[45]])
     #expect(model.cursorID == ids[0])
+  }
+
+  @Test func shrinkingTheRangeByAClickKeepsItsStart() throws {
+    let ids = try addThree()
+    let table = controller.items.table
+    model.perform(.extendNext); model.perform(.extendNext)
+    table.pressedRow = 1
+    table.deselectRow(2)
+    #expect(model.selectedIDs == Set(ids[0...1]))
+    #expect(model.cursorID == ids[1])
+    #expect(table.pressedRow == nil)
+    model.perform(.extendNext)
+    #expect(model.selectedIDs == Set(ids))
   }
 
   @Test func extendingAfterADistantClickStartsAtTheClickedRow() throws {
@@ -161,6 +175,8 @@ import Testing
     model.perform(.selectAll)
     try cell().onUse()
     #expect(pasteboard.string(forType: .string) == "中身")
+    #expect(model.selectedRows.count == 1)
+    #expect(model.selectedID == model.rows[0].id)
   }
 
   @Test func everySelectedRowIsDragged() throws {
