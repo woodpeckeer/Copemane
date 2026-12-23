@@ -296,8 +296,10 @@ import Testing
     }
     model.perform(.undo)
     #expect(model.groups.map(\.name).sorted() == ["メール", "メール 2", "メール 3"])
-    #expect(model.selectedGroup?.name == "メール 3")
-    #expect(names == ["一", "二", "三"])
+    let restored = "メール 3"
+    #expect(model.selectedGroup?.name == restored)
+    let items = ["一", "二", "三"]
+    #expect(names == items)
   }
 
   @Test func startingAnotherEditTellsThatTheFirstIsNotSaved() {
