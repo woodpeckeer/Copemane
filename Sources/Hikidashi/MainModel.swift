@@ -209,7 +209,7 @@ final class MainModel {
     selectionDidGrow()
   }
 
-  /// 検索中も ⌘⌫ と ⌘A を項目に効かせる。
+  /// 複数を選んだら、⌘⌫ と ⌘A を項目に効かせる。
   private func selectionDidGrow() {
     clearStatus()
     if hasMultipleSelection { focus = .items }
@@ -454,7 +454,7 @@ final class MainModel {
   func move(rowIDs: [Int64], to groupID: Int64) {
     let ids = rows.filter { rowIDs.contains($0.id) && $0.groupID != groupID }.map(\.id)
     let limit = historyLimit()
-    // 超えた分は、次のコピーで履歴から消える。
+    // 超えた分は次のコピーで消えるため、移さない。
     if groupID == ItemGroup.unregisteredID, ids.count > limit { return showError("status.historyLimit", limit) }
     guard !ids.isEmpty, attempt({ remember(.items(try store.move(ids, to: groupID, now: .now))) }) else { return }
     let staysVisible = scope == .all && groupID != ItemGroup.unregisteredID

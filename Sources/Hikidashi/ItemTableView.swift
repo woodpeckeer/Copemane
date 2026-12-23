@@ -138,7 +138,7 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
     }
   }
 
-  /// ⌘1 で選ぶ項目の順番
+  /// 画面の先頭にある、⌘1 で選ぶ項目
   var firstVisibleItem: Int {
     let first = firstVisibleRow
     for case .item(let index) in lines.dropFirst(first) { return index }
@@ -231,7 +231,7 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
   // MARK: - クリック
 
   @objc private func clickRow() {
-    // 選択を変えるクリックの除外
+    // ⌘・⇧ を押したクリックの除外
     guard let event = NSApp.currentEvent, event.modifierFlags.isDisjoint(with: [.command, .shift]) else { return }
     if table.hadMultipleSelection, let item = itemRow(at: table.clickedRow) { return model.select(rowID: item.id) }
     handleClick(row: table.clickedRow, at: table.convert(event.locationInWindow, from: nil))
@@ -439,10 +439,10 @@ final class FocusableTableView: NSTableView {
   }
 
   var menuEntries: (Int) -> [PickerEntry] = { _ in [] }
-  /// 編集中のクリックなら、編集を終えて true を返す。
+  /// 編集中に別の項目を押したら、true を返す。
   var endEditing: (Int) -> Bool = { _ in false }
   private var acceptsFocus = false
-  /// 最後に押したときに、複数を選んでいたか。
+  /// 最後に押す直前に、複数を選んでいたか。
   private(set) var hadMultipleSelection = false
 
   override func mouseDown(with event: NSEvent) {
