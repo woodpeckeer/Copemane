@@ -50,7 +50,7 @@ private let ungrouped = ItemGroup.ungroupedID
     _ = try store.addItem(name: "", body: "b の中身", to: ungrouped)
     _ = try store.addItem(name: "a", body: "9", to: ungrouped)
     try store.setSortMode(.name, for: .group(ungrouped))
-    #expect(try names(.group(ungrouped)) == ["a", "", "c"])
+    #expect(try names(.group(ungrouped)) == ["a", "b の中身", "c"])
   }
 
   @Test func mostUsedSort() throws {

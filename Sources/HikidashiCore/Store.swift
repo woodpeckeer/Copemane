@@ -73,6 +73,11 @@ public final class Store: Sendable {
         t.column("mode", .text).notNull()
       }
     }
+    migrator.registerMigration("名前の無い項目に名前を付ける") { db in
+      for item in try registeredItems(db) where item.name.isEmpty {
+        try setName(name(for: item.body), of: item, db)
+      }
+    }
     return migrator
   }
 
@@ -104,7 +109,7 @@ public final class Store: Sendable {
     try queue.write { try Self.update(id, name: name, body: body, $0) }
   }
 
-  /// 渡した順で groupID の末尾へ移し、移した項目の、移す前の状態を返す。
+  /// 渡した順で末尾へ移し、移す前の項目を返す。
   @discardableResult
   public func move(_ ids: [Int64], to groupID: Int64, now: Date) throws -> [Item] {
     try queue.write { db in
@@ -115,6 +120,7 @@ public final class Store: Sendable {
           sql: "UPDATE item SET groupID = ?, position = ?, copiedAt = ? WHERE id = ?",
           arguments: [groupID, Self.nextPosition(in: groupID, db), copiedAt.timeIntervalSince1970, item.id]
         )
+        if groupID != ItemGroup.unregisteredID, item.name.isEmpty { try Self.setName(Self.name(for: item.body), of: item, db) }
       }
       return items
     }
@@ -291,9 +297,14 @@ extension Store {
     let groupExists = try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM itemGroup WHERE id = ?)", arguments: [item.groupID]) ?? false
     let groupID = groupExists ? item.groupID : ItemGroup.ungroupedID
     let position = groupExists ? item.position : try Self.nextPosition(in: groupID, db)
-    if try Self.item(item.id, db) == nil {
+    let current = try Self.item(item.id, db)
+    if current == nil {
       try Self.insert(item, groupID: groupID, position: position, db)
     } else {
+      // 登録したときに自動で付いた名前だけを外す。
+      if item.name.isEmpty, groupID == ItemGroup.unregisteredID, current?.name == name(for: item.body) {
+        try setName("", of: item, db)
+      }
       try db.execute(
         sql: "UPDATE item SET groupID = ?, position = ?, copiedAt = ? WHERE id = ?",
         arguments: [groupID, position, item.copiedAt.timeIntervalSince1970, item.id]
@@ -311,23 +322,32 @@ extension Store {
   }
 
   private static func insert(_ item: Item, id: Int64?, groupID: Int64, position: Int, _ db: Database) throws {
+    let name = item.name.isEmpty && groupID != ItemGroup.unregisteredID ? name(for: item.body) : item.name
     try db.execute(
       sql: """
         INSERT INTO item (id, groupID, name, position, useCount, copiedAt, lineCount, bodyHash, preview, searchText, body)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
       arguments: [
-        id, groupID, item.name, position, item.useCount, item.copiedAt.timeIntervalSince1970,
-        lineCount(item.body), hash(item.body), preview(item.body), searchText(name: item.name, body: item.body), item.body,
+        id, groupID, name, position, item.useCount, item.copiedAt.timeIntervalSince1970,
+        lineCount(item.body), hash(item.body), preview(item.body), searchText(name: name, body: item.body), item.body,
       ]
+    )
+  }
+
+  private static func setName(_ name: String, of item: Item, _ db: Database) throws {
+    try db.execute(
+      sql: "UPDATE item SET name = ?, searchText = ? WHERE id = ?",
+      arguments: [name, searchText(name: name, body: item.body), item.id]
     )
   }
 
   private static func update(_ id: Int64, name: String?, body: String?, _ db: Database) throws {
     let item = try registeredItem(id, db)
-    let name = (name ?? item.name).trimmingCharacters(in: .whitespacesAndNewlines)
     let body = body ?? item.body
     guard !body.isBlank else { throw StoreError.emptyBody }
+    let typed = (name ?? item.name).trimmingCharacters(in: .whitespacesAndNewlines)
+    let name = typed.isEmpty ? self.name(for: body) : typed
     try db.execute(
       sql: "UPDATE item SET name = ?, body = ?, preview = ?, lineCount = ?, bodyHash = ?, searchText = ? WHERE id = ?",
       arguments: [name, body, preview(body), lineCount(body), hash(body), searchText(name: name, body: body), id]
@@ -382,6 +402,12 @@ extension Store {
   }
 
   // MARK: - 書き込むときに計算して保存する値
+
+  /// 名前の無い項目に付ける、中身の最初の行。
+  private static func name(for body: String) -> String {
+    let text = body.trimmingCharacters(in: .whitespacesAndNewlines)
+    return String(text.prefix { !$0.isNewline }.prefix(100)).trimmingCharacters(in: .whitespaces)
+  }
 
   private static func preview(_ body: String) -> String { String(body.prefix(ItemRow.previewLength)) }
 

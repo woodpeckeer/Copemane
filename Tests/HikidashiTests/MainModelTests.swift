@@ -30,12 +30,20 @@ import Testing
 
   // MARK: - 開く・選ぶ・載せる
 
-  @Test func opensOnAllWithFirstRowSelected() {
-    model.perform(.nextScope); model.setQuery("二")
+  @Test func opensOnTheLastGroupWithFirstRowSelected() {
+    model.select(scope: .group(mail.id)); model.setQuery("二"); model.focus = .items
+    model.resetForOpening()
+    #expect(model.scope == .group(mail.id))
+    #expect(model.query == "")
+    #expect(model.focus == .search)
+    #expect(model.selectedRow?.name == "一")
+  }
+
+  @Test func opensOnAllWhenTheLastGroupIsGone() throws {
+    model.select(scope: .group(mail.id))
+    try store.deleteGroup(mail.id)
     model.resetForOpening()
     #expect(model.scope == .all)
-    #expect(model.query == "")
-    #expect(model.selectedRow?.name == "一")
   }
 
   @Test func useWritesTheFullBodyAndCloses() throws {

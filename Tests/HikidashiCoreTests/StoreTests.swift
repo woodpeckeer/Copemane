@@ -212,4 +212,47 @@ private let ungrouped = ItemGroup.ungroupedID
     #expect(try mode(path) == 0o600)
     #expect(try mode(folder.path) == 0o700)
   }
+
+  // MARK: - 名前の無い項目
+
+  @Test func registeredItemsGetTheirNameFromTheBody() throws {
+    let added = try store.addItem(name: " ", body: "\n  1 行目 \n2 行目", to: ungrouped)
+    #expect(added.name == "1 行目")
+    try store.updateName(added.id, "付けた名前")
+    try store.updateName(added.id, "")
+    #expect(try store.item(added.id)?.name == "1 行目")
+    #expect(try store.addItem(name: "", body: String(repeating: "あ", count: 300), to: ungrouped).name.count == 100)
+  }
+
+  @Test func historyGetsANameOnlyWhileRegistered() throws {
+    let item = try store.addItem(name: "", body: "コピー", to: unregistered)
+    #expect(item.name == "")
+    let before = try store.move([item.id], to: ungrouped, now: .now)
+    #expect(try store.item(item.id)?.name == "コピー")
+    try store.restore(before)
+    #expect(try store.item(item.id)?.name == "")
+  }
+
+  @Test func undoingARegistrationKeepsATypedName() throws {
+    let item = try store.addItem(name: "", body: "コピー", to: unregistered)
+    let before = try store.move([item.id], to: ungrouped, now: .now)
+    try store.updateName(item.id, "付けた名前")
+    try store.restore(before)
+    #expect(try store.item(item.id)?.name == "付けた名前")
+  }
+
+  @Test func openingOlderDataNamesTheUnnamedItems() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let path = folder.appending(path: "a.sqlite").path
+    let old = try Store(path: path)
+    let ids = try [ungrouped, unregistered].map { try old.addItem(name: "", body: "中身", to: $0).id }
+    try old.queue.write { db in
+      try db.execute(sql: "UPDATE item SET name = ''")
+      try db.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = '名前の無い項目に名前を付ける'")
+    }
+    try old.close()
+    let new = try Store(path: path)
+    #expect(try ids.map { try new.item($0)?.name } == ["中身", ""])
+  }
 }

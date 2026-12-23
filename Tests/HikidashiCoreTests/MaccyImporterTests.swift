@@ -61,19 +61,19 @@ import Testing
   }
 
   @Test(arguments: [
-    ("1 行目⏎⇥2 行目", "1 行目\n\t2 行目", ""), ("··前の空白", "  前の空白", ""), ("付けた名前", "中身", "付けた名前"), ("中身", "中身の続き", "中身"),
+    ("1 行目⏎⇥2 行目", "1 行目\n\t2 行目", "1 行目"), ("··前の空白", "  前の空白", "前の空白"), ("付けた名前", "中身", "付けた名前"), ("中身", "中身の続き", "中身"),
   ])
-  func generatedTitleBecomesEmptyName(title: String, body: String, expected: String) throws {
+  func generatedTitleBecomesTheFirstLine(title: String, body: String, expected: String) throws {
     try makeSource([Pin(key: "b", title: title, body: body)])
     _ = try importPins()
     #expect(try names() == [expected])
   }
 
-  @Test func generatedTitleOfLongTextBecomesEmptyName() throws {
+  @Test func generatedTitleOfLongTextBecomesTheFirstLine() throws {
     let body = String(repeating: "長", count: 3000)
     try makeSource([Pin(key: "b", title: String(body.prefix(1000)), body: body)])
     _ = try importPins()
-    #expect(try names() == [""])
+    #expect(try names().map(\.count) == [100])
   }
 
   @Test func importingTwiceAddsNothing() throws {

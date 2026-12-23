@@ -86,7 +86,7 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
     table.scrollRowToVisible(index)
   }
 
-  /// 複数を選んでいるときと、選ばずに動かしているときだけ、矢印の位置を枠で示す。
+  /// 矢印の位置を示す枠
   private func showCursor() {
     let isVisible = model.editing == nil && (model.hasMultipleSelection || model.cursorID != model.selectedID)
     let cursor = isVisible ? tableRow(for: model.cursorID) : nil
@@ -137,7 +137,7 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
     }
   }
 
-  /// 見えている一番上の項目の順番。⌘1 で選ぶ項目になる。
+  /// ⌘1 で選ぶ項目の順番
   var firstVisibleItem: Int {
     let first = firstVisibleRow
     for case .item(let index) in lines.dropFirst(first) { return index }
@@ -230,7 +230,7 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
   // MARK: - クリック
 
   @objc private func clickRow() {
-    // 選択を足し引きするクリックと、複数の選択を 1 件に戻すクリックでは、編集に入らない。
+    // 選択を変えるだけのクリックでは、編集に入らない。
     guard let event = NSApp.currentEvent, event.modifierFlags.isDisjoint(with: [.command, .shift]) else { return }
     if table.hadMultipleSelection, let item = itemRow(at: table.clickedRow) { return model.select(rowID: item.id) }
     handleClick(row: table.clickedRow, at: table.convert(event.locationInWindow, from: nil))
@@ -424,6 +424,12 @@ final class ItemCell: NSTableCellView {
 
 /// クリックではキー入力の対象にならず、takeFocus を呼んだときだけ対象になる一覧。
 final class FocusableTableView: NSTableView {
+  /// 編集の欄は、1 回のクリックで入力を始める。
+  override func validateProposedFirstResponder(_ responder: NSResponder, for event: NSEvent?) -> Bool {
+    if let view = responder as? NSView, view.enclosingItemEditor != nil { return true }
+    return super.validateProposedFirstResponder(responder, for: event)
+  }
+
   var menuEntries: (Int) -> [PickerEntry] = { _ in [] }
   private var acceptsFocus = false
   /// 最後に押したときに、複数を選んでいたか。
@@ -464,4 +470,10 @@ private final class EntryMenuItem: NSMenuItem {
   @available(*, unavailable) required init(coder: NSCoder) { fatalError() }
 
   @objc @MainActor private func run() { entry.run() }
+}
+
+private extension NSView {
+  var enclosingItemEditor: ItemEditor? {
+    sequence(first: self, next: \.superview).lazy.compactMap { $0 as? ItemEditor }.first
+  }
 }

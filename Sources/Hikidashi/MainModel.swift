@@ -96,7 +96,7 @@ final class MainModel {
 
   // MARK: - 画面が読む値
 
-  /// 「すべて」では、グループが変わる行の上に見出しを出す。
+  /// グループの見出しを上に出す行か
   func startsSection(at index: Int) -> Bool {
     scope == .all && !groups.isEmpty && (index == 0 || rows[index - 1].groupID != rows[index].groupID)
   }
@@ -157,7 +157,6 @@ final class MainModel {
 
   func resetForOpening() {
     guard finishEditing() else { return }
-    scope = .all
     query = ""
     focus = .search
     status = nil
@@ -209,7 +208,7 @@ final class MainModel {
     selectionDidGrow()
   }
 
-  /// 検索欄に文字があっても ⌘⌫ や ⌘A が項目に効くよう、キー入力の対象を一覧に移す。
+  /// 検索中も ⌘⌫ と ⌘A を項目に効かせる。
   private func selectionDidGrow() {
     clearStatus()
     if hasMultipleSelection { focus = .items }
@@ -492,7 +491,7 @@ final class MainModel {
     undoesItemsFirst = false
   }
 
-  /// 一覧から消えた行の、次に残っている行を選ぶ。無ければ前の行を選ぶ。
+  /// 消えた行の次の行を選ぶ。無ければ前の行を選ぶ。
   private func selectNeighbor(of ids: [Int64]) {
     let last = rows.lastIndex { ids.contains($0.id) } ?? 0
     let isLeft = { (row: ItemRow) in !ids.contains(row.id) }

@@ -62,6 +62,16 @@ import Testing
     #expect(controller.statusLabel.stringValue == L10n.text("hint.many", 2))
   }
 
+  @Test func theNameFieldAcceptsClicksWhileEditingTheBody() throws {
+    try click(x: cell().leading + ItemCell.nameWidth(in: cell().bounds.width) + 15)
+    #expect(model.editing == .item(model.rows[0].id, .body))
+    let event = NSEvent.mouseEvent(
+      with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+      eventNumber: 0, clickCount: 1, pressure: 1
+    )
+    #expect(controller.items.table.validateProposedFirstResponder(controller.items.editor.nameField, for: event))
+  }
+
   @Test func clickOnMarginOrHistoryRowOnlySelects() throws {
     try click(x: 3)
     #expect(model.editing == nil)
