@@ -89,7 +89,7 @@ final class MainModel {
   var selectedIndex: Int? { rows.firstIndex { $0.id == selectedID } }
   var selectedRow: ItemRow? { selectedIndex.map { rows[$0] } }
 
-  /// 自分で作ったグループを開いているときだけ、そのグループを返す。
+  /// 自分で作ったグループを開いていれば、開いているグループを返す。
   var selectedGroup: ItemGroup? {
     guard case .group(let id) = scope else { return nil }
     return groups.first { $0.id == id }

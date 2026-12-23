@@ -223,7 +223,7 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
 
   private func selectionDidChange() {
     items.syncSelection()
-    // キー入力の対象は検索欄のままなので、選んだ行は読み上げ機能に通知する。
+    // キー入力の対象は検索欄なので、選んだ行は読み上げ機能に通知する。
     if let row = model.selectedRow { announce(model.spokenLabel(for: row)) }
   }
 
