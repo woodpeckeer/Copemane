@@ -55,6 +55,15 @@ import Testing
     #expect(titles(model.actionEntries()).contains(L10n.text("action.moveUp")))
   }
 
+  @Test func reorderActionsNeedASingleItem() throws {
+    try store.addItem(name: "二つ目", body: "b", to: mail.id)
+    model.select(scope: .group(mail.id))
+    let reorder = [L10n.text("action.moveUp"), L10n.text("action.moveDown")]
+    #expect(reorder.allSatisfy(titles(model.actionEntries()).contains))
+    model.perform(.selectAll)
+    #expect(!reorder.contains(where: titles(model.actionEntries()).contains))
+  }
+
   @Test func itemActionsAreOnlyForTheSelectedItem() {
     let keys = ["item.use", "action.copyKeepOpen", "action.editName", "action.editBody", "action.pickGroup", "action.delete", "menu.pause"]
     #expect(titles(model.actionEntries()) == keys.map { L10n.text($0) })

@@ -97,6 +97,15 @@ import Testing
     #expect(try summary(other) == summary(store))
   }
 
+  @Test func unnamedItemsInOlderBackupsGetAName() throws {
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let file = folder.appending(path: "hikidashi-2026-01-01.json")
+    let item = #"{"groupID":\#(ItemGroup.ungroupedID),"name":"","body":"最初の行\n次の行","position":0,"useCount":0,"copiedAt":0}"#
+    try Data(#"{"version":1,"groups":[],"items":[\#(item)],"sorts":{}}"#.utf8).write(to: file)
+    try backup.restore(file, into: store)
+    #expect(try store.rows(in: .all, query: "").map(\.name) == ["最初の行"])
+  }
+
   @Test(arguments: ["{", #"{"version":2,"groups":[],"items":[],"sorts":{}}"#, #"{"version":1,"groups":[],"items":[{"groupID":77,"name":"","body":"x","position":0,"useCount":0,"copiedAt":0}],"sorts":{}}"#])
   func brokenBackupChangesNothing(contents: String) throws {
     try fill(store)
