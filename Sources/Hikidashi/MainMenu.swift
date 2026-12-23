@@ -1,6 +1,6 @@
 import AppKit
 
-/// 画面には出ないが、⌘C、⌘V、⌘Q などを効かせるために要るメニュー。
+/// ⌘C、⌘V、⌘Q などを効かせるためのメニュー。
 @MainActor
 enum MainMenu {
   static func make(target: AnyObject, openSettings: Selector) -> NSMenu {
