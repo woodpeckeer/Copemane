@@ -3,7 +3,8 @@ import AppKit
 /// 窓の上に重ねて出す、絞り込める一覧。
 @MainActor
 final class PickerView: NSVisualEffectView, NSSearchFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
-  static let size = NSSize(width: 320, height: 300)
+  static let width: CGFloat = 320
+  private static let maximumHeight: CGFloat = 300
 
   var onDismiss: () -> Void = {}
 
@@ -59,9 +60,14 @@ final class PickerView: NSVisualEffectView, NSSearchFieldDelegate, NSTableViewDa
     layer?.borderColor = NSColor.separatorColor.cgColor
   }
 
+  /// 開いたときの件数に合わせた高さ。
+  private(set) var preferredHeight = PickerView.maximumHeight
+
   func show(_ entries: [PickerEntry]) {
     list = PickerState(entries: entries)
     if let current = entries.firstIndex(where: \.isCurrent) { list.select(current) }
+    let rowHeight = table.rowHeight + table.intercellSpacing.height
+    preferredHeight = min(Self.maximumHeight, 76 + CGFloat(max(entries.count, 1)) * rowHeight)
     field.stringValue = ""
     isHidden = false
     refresh()
@@ -116,14 +122,19 @@ final class PickerView: NSVisualEffectView, NSSearchFieldDelegate, NSTableViewDa
   func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
     let entry = list.visible[row]
     let cell = NSTableCellView()
-    let title = NSTextField(labelWithString: (entry.isCurrent ? "✓ " : "") + entry.title)
+    let title = NSTextField(labelWithString: entry.title)
     title.lineBreakMode = .byTruncatingTail
     title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     let shortcut = NSTextField(labelWithString: entry.shortcut ?? "")
     shortcut.textColor = .secondaryLabelColor
     var views: [NSView] = [title, NSView(), shortcut]
     if let icon = entry.icon, let image = NSImage(systemSymbolName: icon, accessibilityDescription: nil) {
-      views.insert(NSImageView(image: image), at: 0)
+      let iconView = NSImageView(image: image)
+      iconView.widthAnchor.constraint(equalToConstant: 18).isActive = true
+      views.insert(iconView, at: 0)
+    }
+    if entry.isCurrent, let check = NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil) {
+      views.append(NSImageView(image: check))
     }
     let stack = NSStackView(views: views)
     stack.translatesAutoresizingMaskIntoConstraints = false

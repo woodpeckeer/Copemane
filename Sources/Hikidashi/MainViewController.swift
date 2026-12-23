@@ -19,7 +19,11 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
   private let sortButton = NSPopUpButton()
   private let statusIcon = NSImageView()
   private let statusLabel = NSTextField(labelWithString: "")
+  private let noticeIcon = NSImageView()
+  private let noticeLabel = NSTextField(labelWithString: "")
   private let picker = PickerView()
+  private let pickerShadow = NSView()
+  private lazy var pickerHeight = pickerShadow.heightAnchor.constraint(equalToConstant: 0)
 
   init(model: MainModel) {
     self.model = model
@@ -45,6 +49,7 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
     sortButton.refusesFirstResponder = true
     sortButton.target = self
     sortButton.action = #selector(chooseSort)
+    sortButton.toolTip = L10n.text("action.cycleSort") + " ⇧⌘S"
     sortButton.setContentHuggingPriority(.required, for: .horizontal)
     let header = NSStackView(views: [searchField, sortButton])
 
@@ -55,19 +60,29 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
     statusLabel.font = .systemFont(ofSize: 11)
     statusLabel.lineBreakMode = .byTruncatingTail
     statusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    noticeIcon.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil)
+    noticeIcon.contentTintColor = .systemOrange
+    noticeLabel.font = .systemFont(ofSize: 11)
+    noticeLabel.lineBreakMode = .byTruncatingTail
+    noticeLabel.setContentCompressionResistancePriority(.defaultLow - 1, for: .horizontal)
     let addButton = ActionButton(title: L10n.text("item.add")) { [weak model] in model?.perform(.newItem) }
     addButton.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
     addButton.imagePosition = .imageLeading
     addButton.controlSize = .small
-    let footer = NSStackView(views: [statusIcon, statusLabel, NSView(), addButton])
+    addButton.toolTip = L10n.text("action.newItem") + " ⌘N"
+    let footer = NSStackView(views: [statusIcon, statusLabel, NSView(), noticeIcon, noticeLabel, addButton])
 
     let lines = [NSBox(), NSBox()]
     lines.forEach { $0.boxType = .separator }
-    for part in [header, lines[0], sidebar, items, lines[1], footer, emptyView, picker] {
+    for part in [header, lines[0], sidebar, items, lines[1], footer, emptyView, pickerShadow] {
       part.translatesAutoresizingMaskIntoConstraints = false
       root.addSubview(part)
     }
     picker.isHidden = true
+    pickerShadow.isHidden = true
+    pickerShadow.wantsLayer = true
+    pickerShadow.shadow = Self.makeShadow()
+    pin(picker, to: pickerShadow)
     NSLayoutConstraint.activate([
       header.topAnchor.constraint(equalTo: root.topAnchor, constant: 10),
       header.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 12),
@@ -92,10 +107,10 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
       footer.heightAnchor.constraint(equalToConstant: 22),
       emptyView.centerXAnchor.constraint(equalTo: items.centerXAnchor),
       emptyView.centerYAnchor.constraint(equalTo: items.centerYAnchor),
-      picker.centerXAnchor.constraint(equalTo: root.centerXAnchor),
-      picker.topAnchor.constraint(equalTo: root.topAnchor, constant: 50),
-      picker.widthAnchor.constraint(equalToConstant: PickerView.size.width),
-      picker.heightAnchor.constraint(equalToConstant: PickerView.size.height),
+      pickerShadow.centerXAnchor.constraint(equalTo: root.centerXAnchor),
+      pickerShadow.topAnchor.constraint(equalTo: root.topAnchor, constant: 50),
+      pickerShadow.widthAnchor.constraint(equalToConstant: PickerView.width),
+      pickerHeight,
     ])
     connect()
   }
@@ -111,13 +126,21 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
     ])
   }
 
+  private static func makeShadow() -> NSShadow {
+    let shadow = NSShadow()
+    shadow.shadowBlurRadius = 24
+    shadow.shadowOffset = NSSize(width: 0, height: -8)
+    shadow.shadowColor = .black.withAlphaComponent(0.3)
+    return shadow
+  }
+
   private func connect() {
     model.onReload = { [weak self] in self?.refresh() }
     model.onSelectionChange = { [weak self] in self?.selectionDidChange() }
     model.onEditingChange = { [weak self] in self?.editingDidChange() }
     model.onStatusChange = { [weak self] in self?.refreshFooter() }
     model.onFocusChange = { [weak self] in self?.focusDidChange() }
-    model.onShowPicker = { [weak self] in self?.picker.show($0) }
+    model.onShowPicker = { [weak self] in self?.openPicker($0) }
     model.firstVisibleRow = { [weak items] in items?.firstVisibleRow ?? 0 }
     picker.onDismiss = { [weak self] in self?.closePicker() }
     items.onDraggingChange = { [weak self] in self?.isDragging = $0 }
@@ -149,18 +172,42 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
 
   private func refreshFooter() {
     let status = model.status
-    let warning = status == nil ? model.recordingNotice : nil
-    statusLabel.stringValue = status?.text ?? warning ?? hint
-    statusLabel.toolTip = statusLabel.stringValue
-    statusLabel.textColor = status?.isError == true ? .systemRed : .secondaryLabelColor
-    let showsIcon = status?.isError == true || warning != nil
-    statusIcon.isHidden = !showsIcon
+    let isError = status?.isError == true
+    statusLabel.textColor = isError ? .systemRed : .secondaryLabelColor
+    if let status {
+      statusLabel.stringValue = status.text
+      announce(status.text)
+    } else {
+      statusLabel.attributedStringValue = Self.styled(hint)
+    }
+    statusIcon.isHidden = !isError
     statusIcon.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil)
-    statusIcon.contentTintColor = status?.isError == true ? .systemRed : .systemOrange
-    if let status { announce(status.text) }
+    statusIcon.contentTintColor = .systemRed
+
+    // 一覧が空のときは、同じ文が中央に出ている。
+    let notice = model.rows.isEmpty && model.query.isEmpty ? nil : model.recordingNotice
+    noticeLabel.stringValue = notice ?? ""
+    noticeLabel.toolTip = notice
+    noticeLabel.isHidden = notice == nil
+    noticeIcon.isHidden = notice == nil
+  }
+
+  /// 「キー 説明」を全角の空白で区切った文の、キーだけを濃くする。
+  private static func styled(_ hint: String) -> NSAttributedString {
+    let result = NSMutableAttributedString()
+    for part in hint.split(separator: "　") {
+      let words = part.split(separator: " ", maxSplits: 1).map(String.init)
+      if result.length > 0 { result.append(NSAttributedString(string: "　")) }
+      result.append(NSAttributedString(string: words[0], attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: NSColor.labelColor]))
+      if words.count > 1 {
+        result.append(NSAttributedString(string: " " + words[1], attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor]))
+      }
+    }
+    return result
   }
 
   private var hint: String {
+    if isPickerOpen { return L10n.text("hint.picker") }
     switch model.editing {
     case .item: return L10n.text("hint.editing")
     case .group: return L10n.text("hint.editingGroup")
@@ -228,9 +275,20 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
 
   var isPickerOpen: Bool { !picker.isHidden }
 
+  private func openPicker(_ entries: [PickerEntry]) {
+    pickerShadow.isHidden = false
+    picker.show(entries)
+    pickerHeight.constant = picker.preferredHeight
+    items.isCovered = true
+    refreshFooter()
+  }
+
   func closePicker() {
     guard isPickerOpen else { return }
     picker.isHidden = true
+    pickerShadow.isHidden = true
+    items.isCovered = false
+    refreshFooter()
     moveFirstResponder()
   }
 

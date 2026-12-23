@@ -74,6 +74,13 @@ import Testing
     }
   }
 
+  @Test func iconsHaveReadableNames() {
+    for entry in model.iconEntries(for: mail) {
+      #expect(entry.title != entry.icon)
+      #expect(!entry.title.hasPrefix("icon."), "\(entry.title)")
+    }
+  }
+
   @Test func filterNarrowsEntries() {
     let picker = PickerState(entries: ["メール", "コマンド", "Mail"].map { PickerEntry(title: $0) {} })
     picker.filter = "ＭＡＩＬ"

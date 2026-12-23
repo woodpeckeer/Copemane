@@ -5,12 +5,14 @@ import GRDB
 public struct Backup: Sendable {
   private static let keptFiles = 7
 
+  private static let version = 1
+
   private struct Contents: Codable {
     struct Group: Codable { let id: Int64, name: String, icon: String, position: Int }
     struct SavedItem: Codable {
       let groupID: Int64, name: String, body: String, position: Int, useCount: Int, copiedAt: Double
     }
-    var version = 1
+    var version = Backup.version
     let groups: [Group]
     let items: [SavedItem]
     let sorts: [String: String]
@@ -54,6 +56,7 @@ public struct Backup: Sendable {
   /// 登録した項目とグループを、控えの内容に入れ替える。履歴は残す。
   public func restore(_ file: URL, into store: Store) throws {
     let contents = try JSONDecoder().decode(Contents.self, from: Data(contentsOf: file))
+    guard contents.version == Self.version else { throw CocoaError(.fileReadCorruptFile) }
     try store.queue.write { db in
       let fixed: StatementArguments = [ItemGroup.unregisteredID, ItemGroup.ungroupedID]
       try db.execute(sql: "DELETE FROM item WHERE groupID <> ?", arguments: [ItemGroup.unregisteredID])

@@ -10,8 +10,8 @@ enum Dialog {
     _ = run(title, detail: detail, buttons: [L10n.text("common.ok")])
   }
 
-  static func confirm(_ title: String, detail: String = "", action: String) -> Bool {
-    run(title, detail: detail, buttons: [action, L10n.text("common.cancel")]) == 0
+  static func confirm(_ title: String, detail: String = "", action: String, cancel: String = L10n.text("common.cancel")) -> Bool {
+    run(title, detail: detail, buttons: [action, cancel]) == 0
   }
 
   static func askAboutBrokenData(reason: String, canRestore: Bool) -> BrokenDataChoice {

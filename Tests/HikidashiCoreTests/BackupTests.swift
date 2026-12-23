@@ -97,7 +97,7 @@ import Testing
     #expect(try summary(other) == summary(store))
   }
 
-  @Test(arguments: ["{", #"{"version":1,"groups":[],"items":[{"groupID":77,"name":"","body":"x","position":0,"useCount":0,"copiedAt":0}],"sorts":{}}"#])
+  @Test(arguments: ["{", #"{"version":2,"groups":[],"items":[],"sorts":{}}"#, #"{"version":1,"groups":[],"items":[{"groupID":77,"name":"","body":"x","position":0,"useCount":0,"copiedAt":0}],"sorts":{}}"#])
   func brokenBackupChangesNothing(contents: String) throws {
     try fill(store)
     let before = try summary(store)

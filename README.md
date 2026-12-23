@@ -44,7 +44,9 @@ ditto build/Hikidashi.app /Applications/Hikidashi.app
 | `~/Library/Application Support/Hikidashi/hikidashi.sqlite` | 登録した項目と履歴。暗号化はしていない |
 | `~/Library/Application Support/Hikidashi/Backups/` | 登録した項目、グループ、並べ替えの設定の控え。1 日 1 つ、7 つまで |
 
-控えからは、設定画面の「控えから戻す」で戻せる。
+控えからは、設定画面の「控えから戻す」で戻せる。登録した項目を削除しても、削除する前の控えには残る。すぐに消したいときは `Backups` の中のファイルも削除する。
+
+保存データを開けずに控えから戻したときは、元のファイルを `hikidashi.sqlite.broken-<時刻>` という名前で同じフォルダに残す。履歴も含むため、不要になったら削除する。
 
 パスワード管理アプリが「残さない」印を付けた中身は記録しない。印を付けないアプリは、設定の「記録しないアプリ」に追加する。
 
@@ -57,7 +59,9 @@ swift test
 普段のデータを使わずに試すときは、保存場所を変えて起動する。
 
 ```bash
-open -n build/Hikidashi.app --args -dataFolder /tmp/hikidashi-test
+open -n build/Hikidashi.app --args -dataFolder "$(mktemp -d)"
 ```
+
+試している間にコピーした文字も、試験用の場所に記録する。
 
 アイコンを描き直すときは `scripts/make-icon.swift` を使う。

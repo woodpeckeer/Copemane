@@ -49,6 +49,21 @@ import Testing
     #expect(try history().isEmpty)
   }
 
+  @Test func contentsReplacedBeforeReadingAreNotRecorded() throws {
+    var isReplaced = false
+    let monitor = ClipboardMonitor(
+      pasteboard: pasteboard, recorder: HistoryRecorder(store: store), rules: { .init() },
+      frontmostApp: {
+        if !isReplaced { copy("秘密", marks: ["org.nspasteboard.ConcealedType"]) }
+        isReplaced = true
+        return nil
+      })
+    copy("前の中身")
+    monitor.check()
+    monitor.check()
+    #expect(try history().isEmpty)
+  }
+
   @Test func unchangedPasteboardIsIgnored() throws {
     copy("a")
     monitor.check()

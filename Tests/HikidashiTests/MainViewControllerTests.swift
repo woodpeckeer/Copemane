@@ -77,6 +77,16 @@ import Testing
     }
   }
 
+  @Test func editorGrowsForWrappedText() {
+    let table = controller.items.table
+    model.perform(.newItem)
+    let short = table.rect(ofRow: 0).height
+    model.perform(.cancelEdit)
+    _ = try? store.updateBody(model.rows[0].id, String(repeating: "折り返す長い文。", count: 40))
+    model.perform(.editName)
+    #expect(table.rect(ofRow: 0).height > short)
+  }
+
   @Test func rowButtonUsesTheItem() throws {
     try cell().onUse()
     #expect(pasteboard.string(forType: .string) == "中身")

@@ -73,7 +73,7 @@ public struct MaccyImporter: Sendable {
 
   private func readPins() throws -> [Pin] {
     let files = FileManager.default
-    let copy = files.temporaryDirectory.appending(path: "hikidashi-import-\(UUID().uuidString)")
+    let copy = files.temporaryDirectory.appending(path: "\(Leftovers.importPrefix)\(UUID().uuidString)")
     try files.createDirectory(at: copy, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     defer { try? files.removeItem(at: copy) }
 

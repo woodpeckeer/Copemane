@@ -95,6 +95,16 @@ import Testing
     #expect(model.emptyState == .noResults("無い語"))
   }
 
+  @Test func returnSearchesEverywhereWhenNothingIsFound() {
+    model.select(scope: .history)
+    model.setQuery("二")
+    #expect(model.rows.isEmpty)
+    model.perform(.use(plainText: false))
+    #expect(model.scope == .all)
+    #expect(names == ["二"])
+    #expect(events.closed == 0)
+  }
+
   // MARK: - 編集
 
   @Test func editingSavesBothFields() throws {
@@ -206,6 +216,20 @@ import Testing
     model.perform(.removeLatestHistory)
     #expect(try store.rows(in: .history, query: "").isEmpty)
     #expect(names.count == 4)
+  }
+
+  @Test func removeLatestHistoryTellsWhatHappened() {
+    model.perform(.removeLatestHistory)
+    #expect(model.status?.text == L10n.text("status.latestRemoved"))
+    model.perform(.removeLatestHistory)
+    #expect(model.status?.text == L10n.text("status.noHistory"))
+  }
+
+  @Test func removeLatestHistoryIncludesACopyNotYetDetected() throws {
+    let store = store
+    model.checkClipboard = { _ = try? store.addItem(name: "", body: "今コピーした", to: ItemGroup.unregisteredID) }
+    model.perform(.removeLatestHistory)
+    #expect(try store.rows(in: .history, query: "").map(\.preview) == ["コピーした文字"])
   }
 
   // MARK: - 並べ替え

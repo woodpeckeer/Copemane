@@ -9,6 +9,11 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
 
   var onDraggingChange: (Bool) -> Void = { _ in }
 
+  /// 上に別の一覧が重なっている間は、選んだ行の色を弱める。
+  var isCovered = false {
+    didSet { if isCovered != oldValue { reload() } }
+  }
+
   let table = FocusableTableView()
   private let editor = ItemEditor()
   private let model: MainModel
@@ -141,11 +146,11 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
   func numberOfRows(in tableView: NSTableView) -> Int { model.rows.count + (hasDraftRow ? 1 : 0) }
 
   func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-    row == editingRow ? editor.height : Self.rowHeight
+    row == editingRow ? editor.height(in: tableView.bounds.width) : Self.rowHeight
   }
 
   func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-    row == editingRow ? NSTableRowView() : EmphasizedRowView(isStrong: model.focus != .groups)
+    row == editingRow ? NSTableRowView() : EmphasizedRowView(isStrong: model.focus != .groups && !isCovered)
   }
 
   func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
@@ -253,13 +258,10 @@ final class ItemCell: NSTableCellView {
 
   init() {
     super.init(frame: .zero)
-    numberLabel.font = .monospacedDigitSystemFont(ofSize: 10, weight: .regular)
-    numberLabel.textColor = .tertiaryLabelColor
+    numberLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
     nameLabel.font = .systemFont(ofSize: 13, weight: .medium)
     bodyLabel.font = ItemEditor.bodyFont
-    bodyLabel.textColor = .secondaryLabelColor
-    linesLabel.font = .systemFont(ofSize: 10)
-    linesLabel.textColor = .tertiaryLabelColor
+    linesLabel.font = .systemFont(ofSize: 11)
     linesLabel.alignment = .right
     for label in [nameLabel, bodyLabel] {
       label.lineBreakMode = .byTruncatingTail
@@ -272,6 +274,7 @@ final class ItemCell: NSTableCellView {
     useButton.target = self
     useButton.action = #selector(use)
     for view in [numberLabel, nameLabel, bodyLabel, linesLabel, useButton] { addSubview(view) }
+    updateColors()
   }
 
   @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -295,15 +298,24 @@ final class ItemCell: NSTableCellView {
 
   @objc private func use() { onUse() }
 
+  override var backgroundStyle: NSView.BackgroundStyle {
+    didSet { updateColors() }
+  }
+
+  private func updateColors() {
+    let color: NSColor = backgroundStyle == .emphasized ? .alternateSelectedControlTextColor.withAlphaComponent(0.85) : .secondaryLabelColor
+    for label in [numberLabel, bodyLabel, linesLabel] { label.textColor = color }
+  }
+
   override func layout() {
     super.layout()
     func place(_ view: NSView, x: CGFloat, width: CGFloat, height: CGFloat) {
       view.frame = NSRect(x: x, y: ((bounds.height - height) / 2).rounded(), width: max(width, 0), height: height)
     }
-    place(numberLabel, x: 8, width: 24, height: 13)
+    place(numberLabel, x: 6, width: 26, height: 14)
     place(useButton, x: bounds.width - 32, width: 24, height: 22)
     let linesWidth: CGFloat = linesLabel.stringValue.isEmpty ? 0 : 56
-    place(linesLabel, x: bounds.width - 36 - linesWidth, width: linesWidth, height: 13)
+    place(linesLabel, x: bounds.width - 36 - linesWidth, width: linesWidth, height: 14)
 
     // 名前が無い行は、中身を名前の位置から出す。
     let nameWidth = nameLabel.stringValue.isEmpty ? 0 : Self.nameWidth(in: bounds.width)

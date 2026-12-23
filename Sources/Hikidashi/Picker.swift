@@ -73,7 +73,7 @@ extension MainModel {
 
   func iconEntries(for group: ItemGroup) -> [PickerEntry] {
     Self.icons.map { icon in
-      PickerEntry(title: icon, icon: icon, isCurrent: icon == group.icon) { [weak self] in self?.setIcon(icon, of: group) }
+      PickerEntry(title: L10n.text("icon.\(icon)"), icon: icon, isCurrent: icon == group.icon) { [weak self] in self?.setIcon(icon, of: group) }
     }
   }
 

@@ -8,12 +8,13 @@ public final class Store: Sendable {
 
   public init(path: String) throws {
     let files = FileManager.default
-    try files.createDirectory(
-      atPath: (path as NSString).deletingLastPathComponent,
-      withIntermediateDirectories: true,
-      attributes: [.posixPermissions: 0o700]
-    )
-    queue = try DatabaseQueue(path: path)
+    let folder = (path as NSString).deletingLastPathComponent
+    try files.createDirectory(atPath: folder, withIntermediateDirectories: true)
+    try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
+    var configuration = Configuration()
+    // 消した中身がファイルの空き領域に残らないよう、0 で上書きする。
+    configuration.prepareDatabase { try $0.execute(sql: "PRAGMA secure_delete = ON") }
+    queue = try DatabaseQueue(path: path, configuration: configuration)
     let problem = try queue.read { try String.fetchOne($0, sql: "PRAGMA quick_check(1)") }
     guard problem == "ok" else { throw DatabaseError(resultCode: .SQLITE_CORRUPT, message: problem) }
     try Self.migrator.migrate(queue)

@@ -3,8 +3,10 @@ import AppKit
 /// 一覧の行の中で、名前と中身を直す欄。
 @MainActor
 final class ItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate {
-  private static let lineHeight: CGFloat = 16
-  private static let visibleLines = 3...8
+  private static let textHeights: ClosedRange<CGFloat> = 48...128
+  private static let margin: CGFloat = 8
+  /// 文字の欄が、文字の左右に取る余白。
+  private static let textPadding: CGFloat = 7
   static let bodyFont = NSFont.systemFont(ofSize: 12)
 
   var onChange: (_ name: String, _ body: String) -> Void = { _, _ in }
@@ -13,8 +15,8 @@ final class ItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate {
 
   private let nameField = FocusReportingField()
   private let bodyView = FocusReportingTextView(usingTextLayoutManager: true)
-  private let scroll = NSScrollView()
-  private(set) var height: CGFloat = 0
+  private let scroll = FocusRingScrollView()
+  private var height: CGFloat = 0
 
   init() {
     super.init(frame: .zero)
@@ -39,10 +41,14 @@ final class ItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     bodyView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
     bodyView.delegate = self
     bodyView.setAccessibilityLabel(L10n.text("item.body.placeholder"))
-    bodyView.onFocus = { [weak self] in self?.onFocus(.body) }
+    bodyView.onFocusChange = { [weak self] isFocused in
+      self?.scroll.isFocused = isFocused
+      if isFocused { self?.onFocus(.body) }
+    }
     scroll.documentView = bodyView
     scroll.hasVerticalScroller = true
-    scroll.borderType = .lineBorder
+    scroll.autohidesScrollers = true
+    scroll.scrollerStyle = .overlay
 
     addSubview(nameField)
     addSubview(scroll)
@@ -54,7 +60,6 @@ final class ItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     nameField.stringValue = name
     bodyView.string = body
     bodyView.undoManager?.removeAllActions(withTarget: bodyView)
-    height = Self.height(for: body)
   }
 
   func focus(_ field: MainModel.Field) {
@@ -72,26 +77,79 @@ final class ItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate {
   override func layout() {
     super.layout()
     let nameWidth = ItemCell.nameWidth(in: bounds.width)
-    nameField.frame = NSRect(x: ItemCell.leading, y: bounds.height - 5 - 24, width: nameWidth, height: 24)
-    let bodyX = ItemCell.leading + nameWidth + 8
-    scroll.frame = NSRect(x: bodyX, y: 5, width: bounds.width - bodyX - 8, height: bounds.height - 10)
+    nameField.frame = NSRect(x: ItemCell.leading - 4, y: bounds.height - Self.margin - 24, width: nameWidth + 4, height: 24)
+    let bodyX = Self.bodyX(in: bounds.width)
+    scroll.frame = NSRect(x: bodyX, y: Self.margin, width: bounds.width - bodyX - Self.margin, height: bounds.height - Self.margin * 2)
+    updateHeight()
   }
 
   func controlTextDidChange(_ notification: Notification) { reportChange() }
 
   func textDidChange(_ notification: Notification) {
     reportChange()
-    let newHeight = Self.height(for: bodyView.string)
-    guard newHeight != height else { return }
-    height = newHeight
-    onHeightChange()
+    updateHeight()
   }
 
   private func reportChange() { onChange(nameField.stringValue, bodyView.string) }
 
-  private static func height(for body: String) -> CGFloat {
-    let lines = body.utf8.lazy.filter { $0 == UInt8(ascii: "\n") }.prefix(visibleLines.upperBound).count + 1
-    return CGFloat(min(max(lines, visibleLines.lowerBound), visibleLines.upperBound)) * lineHeight + 22
+  // MARK: - 高さ
+
+  func height(in width: CGFloat) -> CGFloat {
+    height = measuredHeight(in: width)
+    return height
+  }
+
+  /// 配置の途中で行の高さを変えないよう、終わってから知らせる。
+  private func updateHeight() {
+    guard measuredHeight(in: bounds.width) != height else { return }
+    DispatchQueue.main.async { [weak self] in self?.onHeightChange() }
+  }
+
+  private func measuredHeight(in width: CGFloat) -> CGFloat {
+    // 欄に収まる分だけを測り、大きな文字でも遅くしない。
+    let visible = String(bodyView.string.prefix(3000))
+    let textWidth = width - Self.bodyX(in: width) - Self.margin - Self.textPadding * 2
+    let size = (visible as NSString).boundingRect(
+      with: NSSize(width: max(textWidth, 50), height: .greatestFiniteMagnitude),
+      options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: Self.bodyFont]
+    ).size
+    // 末尾の改行の後ろにも、入力する 1 行がある。
+    let lastLine = visible.hasSuffix("\n") ? Self.bodyFont.boundingRectForFont.height : 0
+    let text = min(max(size.height + lastLine, Self.textHeights.lowerBound), Self.textHeights.upperBound)
+    return text.rounded(.up) + 8 + Self.margin * 2
+  }
+
+  private static func bodyX(in width: CGFloat) -> CGFloat {
+    ItemCell.leading + ItemCell.nameWidth(in: width) + 10 - textPadding
+  }
+}
+
+/// 中の文字の欄がキー入力の対象のとき、枠を強く出す。
+private final class FocusRingScrollView: NSScrollView {
+  var isFocused = false {
+    didSet { updateBorder() }
+  }
+
+  override init(frame: NSRect) {
+    super.init(frame: frame)
+    borderType = .noBorder
+    wantsLayer = true
+    layer?.cornerRadius = 6
+    updateBorder()
+  }
+
+  @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+  override func viewDidChangeEffectiveAppearance() {
+    super.viewDidChangeEffectiveAppearance()
+    updateBorder()
+  }
+
+  private func updateBorder() {
+    effectiveAppearance.performAsCurrentDrawingAppearance {
+      layer?.borderColor = (isFocused ? NSColor.keyboardFocusIndicatorColor : .separatorColor).cgColor
+    }
+    layer?.borderWidth = isFocused ? 3 : 1
   }
 }
 
@@ -105,10 +163,15 @@ private final class FocusReportingField: NSTextField {
 }
 
 private final class FocusReportingTextView: NSTextView {
-  var onFocus: () -> Void = {}
+  var onFocusChange: (Bool) -> Void = { _ in }
   override func becomeFirstResponder() -> Bool {
     let accepted = super.becomeFirstResponder()
-    if accepted { onFocus() }
+    if accepted { onFocusChange(true) }
+    return accepted
+  }
+  override func resignFirstResponder() -> Bool {
+    let accepted = super.resignFirstResponder()
+    if accepted { onFocusChange(false) }
     return accepted
   }
 }

@@ -36,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       return NSApp.terminate(nil)
     }
     guard lock != nil else { return NSApp.terminate(nil) }
+    Leftovers.remove(dataFolder: files.folder)
 
     // ボタンや選択欄も Tab で選べるようにする。
     UserDefaults.standard.set(2, forKey: "AppleKeyboardUIMode")
@@ -64,6 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     parts = Parts(store: store, settings: settings, monitor: monitor, model: model, panel: panel)
 
     model.canReadClipboard = { monitor.canRead }
+    model.checkClipboard = { monitor.check() }
     model.isRecordingPaused = { settings.rules.isPaused }
     model.onOpenSettings = { [weak self] in self?.openSettings() }
     model.onImport = { [weak self] in self?.importFromMaccy() }
@@ -198,12 +200,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       failure = error
     }
     while true {
-      let backup = (try? files.backup.list())?.first
-      switch Dialog.askAboutBrokenData(reason: failure.localizedDescription, canRestore: backup != nil) {
+      let backups = (try? files.backup.list()) ?? []
+      switch Dialog.askAboutBrokenData(reason: failure.localizedDescription, canRestore: !backups.isEmpty) {
       case .restore:
-        guard let backup else { continue }
         do {
-          return try Store.replacingBrokenFile(at: files.database.path, with: backup, now: .now)
+          let (store, used) = try Store.replacingBrokenFile(at: files.database.path, withFirstReadableOf: backups, now: .now)
+          if Dialog.confirm(L10n.text("broken.restored", files.date(of: used)), detail: L10n.text("broken.kept"), action: L10n.text("broken.show"), cancel: L10n.text("common.ok")) {
+            NSWorkspace.shared.activateFileViewerSelecting([files.database])
+          }
+          return store
         } catch {
           failure = error
         }

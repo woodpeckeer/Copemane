@@ -41,6 +41,8 @@ final class MainModel {
   // 画面とアプリから受け取る値
   var firstVisibleRow: () -> Int = { 0 }
   var canReadClipboard: () -> Bool = { true }
+  /// まだ検知していないコピーを、履歴に載せる。
+  var checkClipboard: () -> Void = {}
   var isRecordingPaused: () -> Bool = { false }
 
   private(set) var groups: [ItemGroup] = []
@@ -176,7 +178,8 @@ final class MainModel {
     case .selectPrevious: moveCursor(by: -1)
     case .nextScope: moveScope(by: 1)
     case .previousScope: moveScope(by: -1)
-    case .use: if copySelection() { onClose() }
+    case .use:
+      if case .noResults = emptyState, scope != .all { select(scope: .all) } else if copySelection() { onClose() }
     case .useNth(let number): useVisibleRow(number)
     case .copyKeepingOpen: if copySelection() { show(L10n.text("status.copied")) }
     case .editName: focus == .groups ? beginRenamingGroup() : beginEditing(.name)
@@ -355,9 +358,11 @@ final class MainModel {
   }
 
   private func removeLatestHistory() {
-    attempt { try HistoryRecorder(store: store).removeLatest() }
+    checkClipboard()
+    var removed: Item?
+    guard attempt({ removed = try HistoryRecorder(store: store).removeLatest() }) else { return }
     reload()
-    show(L10n.text("status.latestRemoved"))
+    show(L10n.text(removed == nil ? "status.noHistory" : "status.latestRemoved"))
   }
 
   // MARK: - 並べ替え

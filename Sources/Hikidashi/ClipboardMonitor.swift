@@ -54,7 +54,9 @@ final class ClipboardMonitor {
     let source = frontmostApp()
     guard !types.contains(ClipboardWriter.ownType.rawValue),
       recorder.shouldRead(types: types, sourceBundleID: source, rules: rules()),
-      let text = pasteboard.string(forType: .string)
+      let text = pasteboard.string(forType: .string),
+      // 種類を調べた後に入れ替わった中身は、次の回に種類から調べ直す。
+      pasteboard.changeCount == lastChangeCount
     else { return }
 
     do {
