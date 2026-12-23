@@ -232,7 +232,7 @@ final class MainModel {
     selectionDidGrow()
   }
 
-  /// 検索中も ⌘⌫ と ⌘A を項目に効かせる。
+  /// 複数を選んだら、⌘⌫ と ⌘A を項目に効かせる。
   private func selectionDidGrow() {
     clearStatus()
     if hasMultipleSelection { focus = .items }
@@ -493,7 +493,7 @@ final class MainModel {
   func move(rowIDs: [Int64], to groupID: Int64) {
     let moving = rows.filter { rowIDs.contains($0.id) && $0.groupID != groupID }
     let ids = moving.map(\.id)
-    // 超えた分は、次のコピーで履歴から消える。
+    // 超えた分は次のコピーで消えるため、移さない。
     if groupID == ItemGroup.unregisteredID {
       let limit = historyLimit()
       let imageBytes = historyImageBytes()

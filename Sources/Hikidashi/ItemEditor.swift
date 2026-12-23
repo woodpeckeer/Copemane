@@ -63,7 +63,7 @@ final class ItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate {
 
   @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-  /// 画像では、名前だけの編集欄
+  /// 編集する項目の読み込み。画像では名前だけ。
   func load(name: String, body: String, image: ItemImage? = nil, thumbnail: NSImage? = nil) {
     isImage = image != nil
     thumbnailView.show(thumbnail, of: image)

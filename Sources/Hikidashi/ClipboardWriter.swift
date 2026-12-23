@@ -11,7 +11,7 @@ struct ClipboardWriter {
     pasteboard.setString("", forType: Self.ownType)
   }
 
-  /// macOS が PNG から作る TIFF
+  /// TIFF は macOS が PNG から作るため、載せない。
   func write(png: Data, to pasteboard: NSPasteboard) {
     pasteboard.clearContents()
     pasteboard.setData(png, forType: .png)

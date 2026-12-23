@@ -21,7 +21,7 @@ final class ThumbnailView: NSView {
     needsDisplay = true
   }
 
-  /// 画像を置く位置。小さい画像は拡大しない。
+  /// 画像を置く位置。短い辺は 8 以上にする。
   static func frame(for pixels: NSSize, in bounds: NSRect) -> NSRect {
     guard pixels.width > 0, pixels.height > 0 else { return .zero }
     let scale = min(bounds.width / pixels.width, bounds.height / pixels.height, 1)
@@ -48,7 +48,7 @@ final class ThumbnailView: NSView {
     shape.stroke()
   }
 
-  /// 透明な部分に見える市松模様
+  /// 画像の透明な部分の後ろに敷く市松模様
   private func drawChecks(in frame: NSRect) {
     NSColor.white.setFill()
     frame.fill()
