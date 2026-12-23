@@ -11,7 +11,7 @@ final class AppSettings {
     static let universalClipboard = "recordsUniversalClipboard", paused = "isPaused"
   }
 
-  /// 1 枚の上限と同じ大きさ。これより小さいと、残らない画像が出る。
+  /// 1 枚の上限まで残せる大きさ
   private static let minimumImageBytes = ImageContent.maxByteCount
   private static let megabyte = 1_000_000
 

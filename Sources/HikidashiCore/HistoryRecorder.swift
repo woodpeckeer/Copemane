@@ -67,7 +67,7 @@ public struct HistoryRecorder: Sendable {
     return try record(item, rules: rules)
   }
 
-  /// 種類とコピー元は、先に shouldRead で確かめておく。
+  /// 呼ぶ前に shouldRead を確かめる。
   public func record(_ image: ImageContent, rules: RecordingRules, now: Date) throws -> RecordResult {
     guard !rules.isPaused else { return .skipped }
     return try record(Item(image, name: "", groupID: ItemGroup.unregisteredID, now: now), rules: rules)

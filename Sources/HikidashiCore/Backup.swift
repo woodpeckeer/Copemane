@@ -2,7 +2,7 @@ import Foundation
 import GRDB
 
 /// 登録した項目とグループの控えを、1 日 1 つの JSON ファイルに残す。
-/// 画像は images フォルダに 1 つずつ置き、どの日の控えからも同じファイルを使う。
+/// 同じ画像は images フォルダに 1 つだけ置く。
 public struct Backup: Sendable {
   private static let keptFiles = 7
 
@@ -45,7 +45,7 @@ public struct Backup: Sendable {
 
   private func write(_ contents: Contents, from store: Store, to file: URL) throws {
     try createFolder(directory)
-    // 途中で止まっても画像の無い控えを残さないよう、画像を先に書く。
+    // 画像の無い控えを残さないよう、画像を先に書く。
     try writeImages(contents.items.compactMap(\.image), from: store)
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -128,7 +128,7 @@ public struct Backup: Sendable {
   }
 
   /// 登録した項目とグループを、控えの内容に入れ替える。履歴は残す。
-  /// 戻せない画像の項目は飛ばす。数は missingImages で調べる。
+  /// 戻せない画像の項目は飛ばす。
   public func restore(_ file: URL, into store: Store) throws {
     try Self.replace(with: Self.decode(file), imagesIn: Self.imageFolder(beside: file), in: store)
   }

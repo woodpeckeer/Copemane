@@ -1,7 +1,7 @@
 import AppKit
 import HikidashiCore
 
-/// 一覧の行に出す小さな画像。縁を描き、背景と同じ色の画像も見分けられるようにする。
+/// 一覧の行に出す、縁の付いた小さな画像。
 final class ThumbnailView: NSView {
   static let size = NSSize(width: 64, height: 38)
   /// 細長い画像も見えるようにする、短い辺の長さ
