@@ -313,6 +313,17 @@ import Testing
     }
   }
 
+  @Test func doubleClickingAnotherGroupTellsThatTheEditIsNotSaved() {
+    model.perform(.newItem)
+    model.draftName = "名前だけ"
+    model.select(scope: .group(mail.id))
+    model.beginRenamingGroup()
+    #expect(model.editing == .group(mail.id))
+    #expect(model.status?.text == L10n.text("status.emptyBody"))
+    model.perform(.cancelEdit)
+    #expect(model.status == nil)
+  }
+
   @Test func leavingAnEmptiedGroupNameKeepsTheOldNameSilently() {
     model.select(scope: .group(mail.id))
     model.beginRenamingGroup()
