@@ -356,7 +356,7 @@ final class ItemCell: NSTableCellView {
 
   static func thumbnailFrame(x: CGFloat, in bounds: NSRect) -> NSRect {
     // 文字の欄が左に取る余白と合わせる。
-    NSRect(origin: NSPoint(x: x + 2, y: ((bounds.height - ThumbnailView.size.height) / 2).rounded()), size: ThumbnailView.size)
+    NSRect(origin: NSPoint(x: (x + 2).rounded(), y: ((bounds.height - ThumbnailView.size.height) / 2).rounded()), size: ThumbnailView.size)
   }
 
   static func nameWidth(in width: CGFloat) -> CGFloat { min(max(width * 0.32, 120), 240) }

@@ -33,7 +33,8 @@ final class ThumbnailView: NSView {
   override func draw(_ dirtyRect: NSRect) {
     let frame = Self.frame(for: pixelSize, in: bounds)
     guard let image, !frame.isEmpty else { return }
-    let shape = NSBezierPath(roundedRect: frame.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4)
+    let radius = min(4, min(frame.width, frame.height) / 4)
+    let shape = NSBezierPath(roundedRect: frame.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius)
 
     NSGraphicsContext.saveGraphicsState()
     shape.addClip()
