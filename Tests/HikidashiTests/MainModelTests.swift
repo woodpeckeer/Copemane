@@ -476,6 +476,54 @@ import Testing
     #expect(model.focus == .items)
   }
 
+  @Test func moreItemsThanTheHistoryLimitStayRegistered() throws {
+    model.historyLimit = { 3 }
+    model.perform(.selectAll)
+    model.moveSelection(to: ItemGroup.unregisteredID)
+    #expect(names.count == 4)
+    #expect(model.status?.text == L10n.text("status.historyLimit", 3))
+    #expect(model.status?.isError == true)
+    model.perform(.collapseSelection); model.perform(.extendNext); model.perform(.extendNext)
+    model.moveSelection(to: ItemGroup.unregisteredID)
+    #expect(names == ["分類なし"])
+    #expect(try store.rows(in: .history, query: "").count == 4)
+  }
+
+  @Test func windowsLineEndingsAreNotDoubled() throws {
+    try store.updateBody(model.rows[0].id, "改行つき\r\n")
+    model.perform(.extendNext)
+    model.perform(.use)
+    #expect(copied == "改行つき\r\n二の中身")
+  }
+
+  @Test func everyCopiedItemIsCounted() throws {
+    model.perform(.extendNext)
+    let ids = model.selectedRows.map(\.id)
+    model.perform(.use)
+    #expect(try ids.map { try store.item($0)?.useCount } == [1, 1])
+  }
+
+  @Test func deletingDistantOrLastItemsSelectsTheNearest() {
+    model.perform(.cursorNext); model.perform(.cursorNext); model.perform(.toggleSelection)
+    model.perform(.deleteSelection)
+    #expect(selected == ["分類なし"])
+    model.perform(.undo)
+    model.select(rowID: model.rows.last?.id)
+    model.perform(.deleteSelection)
+    #expect(selected == ["三"])
+  }
+
+  @Test func movingTheCursorAloneMovesTheFocusToTheList() {
+    model.perform(.cursorNext)
+    #expect(model.focus == .items)
+  }
+
+  @Test func headingsAreHiddenWithoutGroups() throws {
+    try store.deleteGroup(mail.id)
+    model.reload()
+    #expect(!model.startsSection(at: 0))
+  }
+
   @Test func headingsAppearOnlyInAll() {
     #expect(model.rows.indices.filter(model.startsSection) == [0, 3])
     model.select(scope: .group(mail.id))

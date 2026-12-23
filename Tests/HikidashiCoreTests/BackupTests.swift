@@ -22,7 +22,7 @@ import Testing
       _ = try store.addItem(name: name, body: body, to: group, now: start)
     }
     try store.reorder(store.rows(in: .group(mail.id), query: "")[1].id, before: store.rows(in: .group(mail.id), query: "")[0].id)
-    try store.countUse(store.rows(in: .group(mail.id), query: "")[0].id)
+    try store.countUse([store.rows(in: .group(mail.id), query: "")[0].id])
     try store.setSortMode(.name, for: .group(mail.id))
     try store.setSortMode(.mostUsed, for: .all)
   }

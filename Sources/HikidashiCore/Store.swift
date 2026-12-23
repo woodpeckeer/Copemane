@@ -98,6 +98,11 @@ public final class Store: Sendable {
 
   // MARK: - 項目
 
+  /// 1 つでも無ければ、エラーにする。
+  public func items(_ ids: [Int64]) throws -> [Item] {
+    try queue.read { db in try ids.map { try Self.existingItem($0, db) } }
+  }
+
   public func item(_ id: Int64) throws -> Item? {
     try queue.read { try Self.item(id, $0) }
   }
@@ -183,8 +188,10 @@ public final class Store: Sendable {
     }
   }
 
-  public func countUse(_ id: Int64) throws {
-    try queue.write { try $0.execute(sql: "UPDATE item SET useCount = useCount + 1 WHERE id = ?", arguments: [id]) }
+  public func countUse(_ ids: [Int64]) throws {
+    try queue.write { db in
+      for id in ids { try db.execute(sql: "UPDATE item SET useCount = useCount + 1 WHERE id = ?", arguments: [id]) }
+    }
   }
 
   // MARK: - グループ
@@ -363,18 +370,17 @@ extension Store {
     let groupExists = try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM itemGroup WHERE id = ?)", arguments: [item.groupID]) ?? false
     let groupID = groupExists ? item.groupID : ItemGroup.ungroupedID
     let position = groupExists ? item.position : try Self.nextPosition(in: groupID, db)
-    let current = try Self.item(item.id, db)
-    if current == nil {
-      try Self.insert(item, groupID: groupID, position: position, db)
-    } else {
+    if let current = try Self.item(item.id, db) {
       // 自動で付いた名前の取り外し
-      if item.name.isEmpty, groupID == ItemGroup.unregisteredID, current?.name == name(for: item) {
-        try setName("", of: item, db)
+      if item.name.isEmpty, groupID == ItemGroup.unregisteredID, current.name == name(for: item) {
+        try setName("", of: current, db)
       }
       try db.execute(
         sql: "UPDATE item SET groupID = ?, position = ?, copiedAt = ? WHERE id = ?",
         arguments: [groupID, position, item.copiedAt.timeIntervalSince1970, item.id]
       )
+    } else {
+      try Self.insert(item, groupID: groupID, position: position, db)
     }
   }
 

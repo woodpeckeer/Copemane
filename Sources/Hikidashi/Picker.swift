@@ -66,7 +66,7 @@ extension MainModel {
       + [(ItemGroup.ungroupedID, L10n.text("scope.ungrouped"), "tray")]
       + (rows.contains(where: \.isRegistered) ? [(ItemGroup.unregisteredID, L10n.text("picker.unregister"), "clock.arrow.circlepath")] : [])
     return targets.map { id, title, icon in
-      var entry =      PickerEntry(title: title, icon: icon, isCurrent: current == [id]) { [weak self] in self?.move(rowIDs: rows.map(\.id), to: id) }
+      var entry = PickerEntry(title: title, icon: icon, isCurrent: current == [id]) { [weak self] in self?.move(rowIDs: rows.map(\.id), to: id) }
       entry.isPartlyCurrent = current.count > 1 && current.contains(id)
       return entry
     }

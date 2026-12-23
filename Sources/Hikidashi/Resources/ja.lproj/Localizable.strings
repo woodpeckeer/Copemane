@@ -149,6 +149,8 @@
 "quit.discard" = "保存せずに終了";
 "status.deletedMany" = "%d件を削除しました。⌘Z で取り消せます";
 "status.movedMany" = "%d件を「%@」に移動しました。⌘Z で取り消せます";
+"status.historyLimit" = "履歴に残せるのは%d件までです。選択する項目を減らしてください";
+"status.historyImageLimit" = "履歴に残せる画像は合計%d MBまでです。選択する項目を減らしてください";
 "status.oneOnly" = "1件だけ選択してから実行してください";
 "hint.many" = "%d件を選択中　⏎ まとめてコピー　⌘G 移動　⌘⌫ 削除　esc 選択解除";
 "hint.manyHistory" = "%d件を選択中　⏎ まとめてコピー　⌘G 登録　⌘⌫ 削除　esc 選択解除";

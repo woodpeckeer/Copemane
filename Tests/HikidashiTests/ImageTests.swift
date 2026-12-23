@@ -116,6 +116,21 @@ import Testing
     #expect(model.status == .init(text: L10n.text("status.imagesOneByOne"), isError: true))
   }
 
+  // MARK: - 登録の解除
+
+  @Test func imagesOverTheHistoryTotalStayRegistered() throws {
+    let ids = try [30, 40].map { try register(width: $0) }
+    let sizes = try ids.map { try #require(try store.imageData($0)).count }
+    model.historyImageBytes = { sizes.reduce(0, +) - 1 }
+    model.select(scope: .all); model.perform(.selectAll)
+    model.moveSelection(to: ItemGroup.unregisteredID)
+    #expect(model.rows.count == 2)
+    #expect(model.status?.isError == true)
+    model.historyImageBytes = { sizes.reduce(0, +) }
+    model.moveSelection(to: ItemGroup.unregisteredID)
+    #expect(try store.rows(in: .history, query: "").count == 2)
+  }
+
   // MARK: - 編集
 
   @Test func onlyTheNameIsEdited() throws {
