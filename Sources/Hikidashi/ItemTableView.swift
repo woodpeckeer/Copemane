@@ -52,6 +52,7 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
     table.registerForDraggedTypes([Self.dragType])
     table.setAccessibilityLabel(L10n.text("item.list"))
     table.menuEntries = { [weak self] row in self?.menuEntries(row) ?? [] }
+    table.endEditing = { [weak self] row in self?.endEditing(selecting: row) ?? false }
 
     editor.onFocus = { [weak model] in model?.editingFieldDidFocus($0) }
     editor.onHeightChange = { [weak self] in self?.updateEditorHeight() }
@@ -251,6 +252,12 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
     model.perform(field == .name ? .editName : .editBody)
   }
 
+  private func endEditing(selecting row: Int) -> Bool {
+    guard model.editing != nil, row != editingRow, let id = itemRow(at: row)?.id else { return false }
+    if model.finishEditing() { model.select(rowID: id) }
+    return true
+  }
+
   private func use(_ id: Int64) {
     guard model.finishEditing() else { return }
     model.select(rowID: id)
@@ -259,8 +266,9 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
 
   private func menuEntries(_ row: Int) -> [PickerEntry] {
     if lines.indices.contains(row), case .header = lines[row] { return [] }
+    let id = itemRow(at: row)?.id
     guard row != editingRow || row < 0, model.finishEditing() else { return [] }
-    if let item = itemRow(at: row), !model.selectedIDs.contains(item.id) { model.select(rowID: item.id) }
+    if let id, !model.selectedIDs.contains(id) { model.select(rowID: id) }
     model.focus = .items
     return model.actionEntries()
   }
@@ -431,11 +439,15 @@ final class FocusableTableView: NSTableView {
   }
 
   var menuEntries: (Int) -> [PickerEntry] = { _ in [] }
+  /// 編集中のクリックなら、編集を終えて true を返す。
+  var endEditing: (Int) -> Bool = { _ in false }
   private var acceptsFocus = false
   /// 最後に押したときに、複数を選んでいたか。
   private(set) var hadMultipleSelection = false
 
   override func mouseDown(with event: NSEvent) {
+    let isModified = !event.modifierFlags.isDisjoint(with: [.command, .shift])
+    if isModified, endEditing(row(at: convert(event.locationInWindow, from: nil))) { return }
     hadMultipleSelection = selectedRowIndexes.count > 1
     super.mouseDown(with: event)
   }

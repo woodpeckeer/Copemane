@@ -62,6 +62,72 @@ import Testing
     #expect(controller.statusLabel.stringValue == L10n.text("hint.many", 2))
   }
 
+  // MARK: - 複数の選択とマウス
+
+  private func addThree() throws -> [Int64] {
+    for name in ["二", "三"] { _ = try store.addItem(name: name, body: name, to: mail.id) }
+    model.select(scope: .group(mail.id))
+    controller.view.layoutSubtreeIfNeeded()
+    return model.rows.map(\.id)
+  }
+
+  @Test func rightClickAfterAddingAnItemSelectsTheClickedOne() throws {
+    let ids = try addThree()
+    model.perform(.newItem)
+    controller.items.editor.bodyView.string = "新しい項目"
+    let row = try #require(controller.items.tableRow(for: ids[1]))
+    _ = controller.items.table.menuEntries(row)
+    #expect(model.selectedID == ids[1])
+    #expect(model.rows.count == 4)
+  }
+
+  @Test func rightClickKeepsTheSelectionItIsIn() throws {
+    let ids = try addThree()
+    model.perform(.extendNext)
+    _ = controller.items.table.menuEntries(1)
+    #expect(model.selectedIDs == Set(ids[0...1]))
+    _ = controller.items.table.menuEntries(2)
+    #expect(model.selectedIDs == [ids[2]])
+  }
+
+  @Test func rowsSelectedInTheTableReachTheModel() throws {
+    let ids = try addThree()
+    controller.items.table.selectRowIndexes([0, 2], byExtendingSelection: false)
+    #expect(model.selectedIDs == [ids[0], ids[2]])
+  }
+
+  @Test(arguments: [NSEvent.ModifierFlags.command, .shift])
+  func modifiedClickSavesTheEditFirst(_ flags: NSEvent.ModifierFlags) throws {
+    let ids = try addThree()
+    let table = controller.items.table
+    model.perform(.editName)
+    controller.items.editor.nameField.stringValue = "直した名前"
+    controller.view.layoutSubtreeIfNeeded()
+    let rect = table.rect(ofRow: 2)
+    table.mouseDown(with: try #require(NSEvent.mouseEvent(
+      with: .leftMouseDown, location: table.convert(NSPoint(x: 5, y: rect.midY), to: nil), modifierFlags: flags, timestamp: 0,
+      windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+    #expect(model.editing == nil)
+    #expect(try store.item(ids[0])?.name == "直した名前")
+    #expect(model.selectedIDs == [ids[2]])
+    #expect(table.selectedRowIndexes == [2])
+  }
+
+  @Test func everySelectedRowIsDragged() throws {
+    let ids = try addThree()
+    let items = controller.items
+    pasteboard.clearContents()
+    pasteboard.writeObjects([0, 2].compactMap { items.tableView(items.table, pasteboardWriterForRow: $0) as? NSPasteboardItem })
+    #expect(ItemTableView.draggedIDs(pasteboard) == [ids[0], ids[2]])
+  }
+
+  @Test func escapeEndsTheMultipleSelectionBeforeClosing() throws {
+    _ = try addThree()
+    model.perform(.extendNext)
+    #expect(press("\u{1b}", 53))
+    #expect(!model.hasMultipleSelection)
+  }
+
   @Test func theNameFieldAcceptsClicksWhileEditingTheBody() throws {
     try click(x: cell().leading + ItemCell.nameWidth(in: cell().bounds.width) + 15)
     #expect(model.editing == .item(model.rows[0].id, .body))
