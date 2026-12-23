@@ -399,7 +399,7 @@ final class MainModel {
     onEditingChange()
   }
 
-  /// 編集しているのが画像なら、画像の行
+  /// 編集中の画像の行
   var editingImageRow: ItemRow? {
     guard case .item(let id?, _) = editing else { return nil }
     return rows.first { $0.id == id && $0.image != nil }

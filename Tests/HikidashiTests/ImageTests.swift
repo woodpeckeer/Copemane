@@ -139,7 +139,7 @@ import Testing
     #expect(try store.item(id)?.name == "構成図")
   }
 
-  // MARK: - 元に戻す
+  // MARK: - 取り消し
 
   @Test func oldImageDeletionsAreForgottenOverTheLimit() throws {
     let ids = try [30, 40, 50].map { try register(width: $0) }

@@ -161,7 +161,7 @@ import Testing
     #expect(try store.rows(in: .group(ItemGroup.ungroupedID), query: "").map(\.name) == ["A", "B", "C"])
   }
 
-  // MARK: - 元に戻す
+  // MARK: - 取り消し
 
   @Test func deletedImageIsRestoredWithItsData() throws {
     let image = TestImage.content(width: 30)

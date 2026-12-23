@@ -109,7 +109,7 @@ public struct Backup: Sendable {
     FileManager.default.fileExists(atPath: beforeRestoreFile.path) ? beforeRestoreFile : nil
   }
 
-  /// 今のデータを残してから、控えの内容に入れ替える。戻せなかった画像の数を返す。
+  /// 控えの内容に入れ替え、戻せなかった画像の数を返す。
   @discardableResult
   public func restoreKeepingCurrent(_ file: URL, into store: Store) throws -> Int {
     let contents = try Self.decode(file)

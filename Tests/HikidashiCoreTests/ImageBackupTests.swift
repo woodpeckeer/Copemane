@@ -3,7 +3,7 @@ import Testing
 @testable import HikidashiCore
 
 @Suite final class ImageBackupTests {
-  /// アプリと同じ、保存データと控えの置き場所
+  /// アプリと同じ構成の保存場所
   let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
   let store: Store
   let backup: Backup
