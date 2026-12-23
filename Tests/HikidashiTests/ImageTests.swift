@@ -93,7 +93,7 @@ import Testing
 
   // MARK: - コピー
 
-  @Test(arguments: [Command.use(plainText: false), .use(plainText: true), .useNth(1), .copyKeepingOpen])
+  @Test(arguments: [Command.use, .useNth(1), .copyKeepingOpen])
   func everyCopyCommandWritesTheImage(_ command: Command) throws {
     let id = try register()
     model.perform(command)
@@ -111,7 +111,7 @@ import Testing
     model.reload()
     let before = pasteboard.changeCount
     model.perform(.selectAll)
-    model.perform(.use(plainText: false))
+    model.perform(.use)
     #expect(pasteboard.changeCount == before)
     #expect(model.status == .init(text: L10n.text("status.imagesOneByOne"), isError: true))
   }

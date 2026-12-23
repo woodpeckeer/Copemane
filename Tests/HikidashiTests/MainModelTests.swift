@@ -50,14 +50,14 @@ import Testing
     let long = String(repeating: "長い", count: 1000)
     try store.updateBody(#require(model.selectedRow).id, long)
     model.reload()
-    model.perform(.use(plainText: false))
+    model.perform(.use)
     #expect(copied == long)
     #expect(events.closed == 1)
   }
 
   @Test func useCountsOnce() throws {
     let id = try #require(model.selectedRow).id
-    model.perform(.use(plainText: false))
+    model.perform(.use)
     #expect(try store.item(id)?.useCount == 1)
   }
 
@@ -97,7 +97,7 @@ import Testing
 
   @Test func nothingHappensWithoutSelection() {
     model.setQuery("無い語")
-    for command in [Command.use(plainText: false), .copyKeepingOpen, .editName, .deleteSelection, .moveUp] { model.perform(command) }
+    for command in [Command.use, .copyKeepingOpen, .editName, .deleteSelection, .moveUp] { model.perform(command) }
     #expect(copied == nil)
     #expect(events.closed == 0)
     #expect(model.emptyState == .noResults("無い語"))
@@ -107,7 +107,7 @@ import Testing
     model.select(scope: .history)
     model.setQuery("二")
     #expect(model.rows.isEmpty)
-    model.perform(.use(plainText: false))
+    model.perform(.use)
     #expect(model.scope == .all)
     #expect(names == ["二"])
     #expect(events.closed == 0)
@@ -372,7 +372,7 @@ import Testing
     #expect(names == before)
   }
 
-  // MARK: - 複数を選ぶ
+  // MARK: - 複数の選択
 
   private var selected: [String] { model.selectedRows.map(\.name) }
 
@@ -442,7 +442,7 @@ import Testing
   @Test func severalBodiesAreJoinedInListOrder() throws {
     try store.updateBody(model.rows[0].id, "改行つき\n")
     model.perform(.extendNext); model.perform(.extendNext)
-    model.perform(.use(plainText: false))
+    model.perform(.use)
     #expect(copied == "改行つき\n二の中身\n三の中身")
     #expect(events.closed == 1)
   }

@@ -107,7 +107,7 @@ final class MainModel {
 
   // MARK: - 画面が読む値
 
-  /// グループの見出しを上に出す行か
+  /// グループの見出しの要否
   func startsSection(at index: Int) -> Bool {
     scope == .all && !groups.isEmpty && (index == 0 || rows[index - 1].groupID != rows[index].groupID)
   }
@@ -337,7 +337,7 @@ final class MainModel {
     let index = firstVisibleRow() + number - 1
     guard rows.indices.contains(index) else { return }
     select(rowID: rows[index].id)
-    perform(.use(plainText: false))
+    perform(.use)
   }
 
   private func copySelection() -> Bool {
@@ -668,7 +668,7 @@ final class MainModel {
     case .emptyGroupName: showError("status.groupNameEmpty")
     case .duplicateGroupName: showError("status.groupNameTaken")
     case .unregisteredItem: showError("status.historyReadOnly")
-    case .fixedGroup, .notFound, .missingImage, nil: showError("status.saveFailed")
+    case .fixedGroup, .notFound, .missingImage, nil: showError(editing == nil ? "status.failed" : "status.saveFailed")
     }
   }
 }
