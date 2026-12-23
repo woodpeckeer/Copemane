@@ -38,6 +38,7 @@ final class MainModel {
   // 窓や別の画面への依頼
   var onClose: () -> Void = {}
   var onOpenSettings: () -> Void = {}
+  var onQuit: () -> Void = {}
   var onOpenPrivacySettings: () -> Void = {}
   var onImport: () -> Void = {}
   var onShowPicker: ([PickerEntry]) -> Void = { _ in }
@@ -209,6 +210,7 @@ final class MainModel {
     case .openSettings: onOpenSettings()
     case .removeLatestHistory: removeLatestHistory()
     case .close: onClose()
+    case .quit: onQuit()
     case .focusNext, .focusPrevious, .insertNewline: break
     }
   }

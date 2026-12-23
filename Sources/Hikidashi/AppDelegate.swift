@@ -69,6 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     model.isRecordingPaused = { settings.rules.isPaused }
     model.onTogglePause = { [weak self] in self?.togglePause() }
     model.onOpenSettings = { [weak self] in self?.openSettings() }
+    model.onQuit = { NSApp.terminate(nil) }
     model.onImport = { [weak self] in self?.importFromMaccy() }
     model.onOpenPrivacySettings = { [weak self] in self?.openPrivacySettings() }
     monitor.onChange = { if panel.isOpen { model.reload() } }

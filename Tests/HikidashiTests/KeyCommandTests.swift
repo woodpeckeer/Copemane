@@ -33,6 +33,7 @@ private func press(_ characters: String, _ code: UInt16 = 0, _ flags: NSEvent.Mo
       (press("k", 40, .command), .showActions), (press("S", 1, [.shift, .command]), .cycleSort),
       (press(",", 43, .command), .openSettings), (press("\u{7f}", Key.delete, [.option, .command]), .removeLatestHistory),
       (press("\u{1b}", Key.escape), .close), (press("w", 13, .command), .close),
+      (press("q", 12, .command), .quit),
     ]
     for (event, expected) in table {
       #expect(command(for: event, in: idle) == expected, "\(event.keyCode) \(event.modifierFlags.rawValue)")
@@ -53,10 +54,11 @@ private func press(_ characters: String, _ code: UInt16 = 0, _ flags: NSEvent.Mo
     #expect(command(for: press("z", 6, .command), in: searching) == .undo)
   }
 
-  @Test func windowClosesWhileEditing() {
+  @Test func closingAndQuittingWorkWhileEditing() {
     var editing = idle
     editing.isEditing = true
     #expect(command(for: press("w", 13, .command), in: editing) == .close)
+    #expect(command(for: press("q", 12, .command), in: editing) == .quit)
   }
 
   @Test func typingGoesToTheField() {
