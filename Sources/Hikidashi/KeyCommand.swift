@@ -43,7 +43,7 @@ private func editingCommand(_ event: NSEvent, _ modifiers: NSEvent.ModifierFlags
   }
 }
 
-/// 編集中や操作の一覧を出しているときも効く操作。
+/// どの状態でも効く、窓とアプリの操作
 func windowCommand(_ event: NSEvent) -> Command? {
   guard event.modifierFlags.intersection([.command, .option, .shift, .control]) == .command else { return nil }
   return switch event.charactersIgnoringModifiers?.lowercased() {
