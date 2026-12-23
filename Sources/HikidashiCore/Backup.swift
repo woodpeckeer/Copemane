@@ -58,7 +58,7 @@ public struct Backup: Sendable {
 
   private var beforeRestoreFile: URL { directory.appending(path: "before-restore.json") }
 
-  /// 最後に控えから戻したときの、戻す前のデータ。
+  /// 控えから戻す直前のデータを残したファイル。
   public var beforeRestore: URL? {
     FileManager.default.fileExists(atPath: beforeRestoreFile.path) ? beforeRestoreFile : nil
   }
@@ -102,7 +102,7 @@ public struct Backup: Sendable {
         )
         try Store.insertNew(item, db)
       }
-      // 登録した中身は、履歴には載せない。
+      // 登録した項目と同じ中身の履歴は消す。
       try db.execute(
         sql: "DELETE FROM item WHERE groupID = ? AND bodyHash IN (SELECT bodyHash FROM item WHERE groupID <> ?)",
         arguments: [ItemGroup.unregisteredID, ItemGroup.unregisteredID]

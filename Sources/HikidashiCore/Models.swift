@@ -22,7 +22,6 @@ public struct Item: Identifiable, Equatable, Sendable {
   public var copiedAt: Date
 }
 
-/// 一覧の 1 行。中身は先頭だけを持つ。
 /// グループの削除を戻すための、削除する前の状態。
 public struct DeletedGroup: Sendable {
   public let group: ItemGroup
@@ -30,6 +29,7 @@ public struct DeletedGroup: Sendable {
   let sortMode: SortMode
 }
 
+/// 一覧の 1 行。中身は先頭だけを持つ。
 public struct ItemRow: Identifiable, Equatable, Sendable {
   public static let previewLength = 500
 

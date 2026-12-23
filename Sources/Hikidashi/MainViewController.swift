@@ -196,7 +196,7 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
     noticeIcon.isHidden = notice == nil
   }
 
-  /// 「キー 説明」を全角の空白で区切った文の、キーだけを濃くする。
+  /// 「キー 説明」の組を全角の空白で並べた文の、キーだけを濃くする。
   private static func styled(_ hint: String) -> NSAttributedString {
     let result = NSMutableAttributedString()
     for part in hint.split(separator: "　") {
@@ -259,7 +259,7 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
     case .search:
       guard searchField.currentEditor() == nil else { return }
       view.window?.makeFirstResponder(searchField)
-      // 続きを打てるよう、文字を選ばずに末尾へ置く。
+      // 続きを打てるよう、文字を選択せず、カーソルを末尾に置く。
       searchField.currentEditor()?.selectedRange = NSRange(location: (searchField.stringValue as NSString).length, length: 0)
     case .items: items.table.takeFocus()
     case .groups: groupList.table.takeFocus()
@@ -294,7 +294,7 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
     refreshFooter()
   }
 
-  /// 一覧の外が押されたら、一覧だけを閉じる。閉じたら true を返す。
+  /// 上に重ねた一覧の外が押されたら、重ねた一覧だけを閉じる。閉じたら true を返す。
   func closePicker(forClickAt point: NSPoint) -> Bool {
     guard isPickerOpen, !pickerShadow.frame.contains(view.convert(point, from: nil)) else { return false }
     closePicker()

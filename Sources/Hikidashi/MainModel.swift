@@ -70,7 +70,7 @@ final class MainModel {
   private let writer: ClipboardWriter
   private let pasteboard: NSPasteboard
   private var undoStack: [Undo] = []
-  /// 検索の文字を変えるより後に、項目かグループを操作したか。
+  /// 検索の文字を最後に変えた後で、元に戻せる操作（削除か移動）をしたか。
   private(set) var undoesItemsFirst = false
   private var lastFailure: (any Error)?
 
@@ -239,7 +239,7 @@ final class MainModel {
     return attempt {
       guard let item = try store.item(id) else { throw StoreError.notFound }
       writer.write(item.body, to: pasteboard)
-      // 回数を保存できなくても、載せた結果は変わらない。
+      // クリップボードには載せ終えているため、使った回数の保存に失敗しても成功とする。
       try? store.countUse(id)
     }
   }
@@ -320,7 +320,8 @@ final class MainModel {
     reload()
   }
 
-  /// ほかの操作に移る前に編集を終える。保存に失敗したら、内容を欄に残して false を返す。
+  /// ほかの操作に移る前に編集を終える。空の中身や重なるグループ名のように保存できない入力は捨てる。
+  /// 保存そのものに失敗したら、内容を欄に残して false を返す。
   @discardableResult
   func finishEditing() -> Bool {
     guard editing != nil else { return true }

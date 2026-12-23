@@ -62,7 +62,7 @@ final class ItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     bodyUndo.removeAllActions()
   }
 
-  /// 前に直した項目の取り消しが混ざらないよう、専用のものを使う。
+  /// 前に直した項目の取り消しが混ざらないよう、中身の欄は専用の UndoManager を使う。
   func undoManager(for view: NSTextView) -> UndoManager? { bodyUndo }
 
   func focus(_ field: MainModel.Field) {
@@ -102,7 +102,7 @@ final class ItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate {
   }
 
   private func measuredHeight(in width: CGFloat) -> CGFloat {
-    // 欄に収まる分だけを測り、大きな文字でも遅くしない。
+    // 高さは先頭の一部だけで測り、長い中身でも遅くしない。
     let visible = String(bodyView.string.prefix(3000))
     let textWidth = width - Self.bodyX(in: width) - Self.margin - Self.textPadding * 2
     let size = (visible as NSString).boundingRect(

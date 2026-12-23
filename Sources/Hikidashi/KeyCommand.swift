@@ -15,7 +15,7 @@ struct KeyContext {
   var isEditing: Bool
   var queryIsEmpty: Bool
   var focus: Focus
-  /// 検索中の ⌘Z を、検索の文字ではなく項目の操作に当てる。
+  /// true なら、検索欄に文字があっても、⌘Z は項目の操作を元に戻す。
   var undoesItemsFirst = false
 }
 
