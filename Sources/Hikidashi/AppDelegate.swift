@@ -1,0 +1,242 @@
+import AppKit
+import HikidashiCore
+import KeyboardShortcuts
+import os
+
+extension KeyboardShortcuts.Name {
+  static let toggle = Self("toggle", initial: .init(.v, modifiers: [.option]))
+}
+
+/// 部品を組み立てて、起動から終了までを受け持つ。
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+  private static let backupInterval: TimeInterval = 60 * 60
+  private static let log = Logger(subsystem: "io.github.woodpeckeer.Hikidashi", category: "app")
+
+  private let files = DataFiles()
+  private var lock: InstanceLock?
+  private var parts: Parts?
+  private var statusItem: NSStatusItem?
+  private var backupTimer: Timer?
+  private var settingsWindow: SettingsWindowController?
+
+  private struct Parts {
+    let store: Store
+    let settings: AppSettings
+    let monitor: ClipboardMonitor
+    let model: MainModel
+    let panel: PanelController
+  }
+
+  func applicationDidFinishLaunching(_ notification: Notification) {
+    do {
+      lock = try InstanceLock(folder: files.folder)
+    } catch {
+      showUnusableFolder(error)
+      return NSApp.terminate(nil)
+    }
+    guard lock != nil else { return NSApp.terminate(nil) }
+    Leftovers.remove(dataFolder: files.folder)
+
+    // ボタンや選択欄も Tab で選べるようにする。
+    UserDefaults.standard.set(2, forKey: "AppleKeyboardUIMode")
+    NSApp.mainMenu = MainMenu.make(target: self, openSettings: #selector(openSettings))
+    guard let store = openStore() else { return NSApp.terminate(nil) }
+    start(with: store)
+  }
+
+  /// 起動中にもう一度開かれたら、窓を出す。
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+    if settingsWindow?.window?.isVisible != true { parts?.panel.open() }
+    return true
+  }
+
+  // MARK: - 組み立て
+
+  private func start(with store: Store) {
+    let recorder = HistoryRecorder(store: store)
+    let settings = AppSettings(defaults: .standard, recorder: recorder)
+    let monitor = ClipboardMonitor(
+      pasteboard: .general, recorder: recorder, rules: { settings.rules },
+      frontmostApp: { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
+    )
+    let model = MainModel(store: store, writer: ClipboardWriter(), pasteboard: .general)
+    let panel = PanelController(model: model, defaults: .standard)
+    parts = Parts(store: store, settings: settings, monitor: monitor, model: model, panel: panel)
+
+    model.canReadClipboard = { monitor.canRead }
+    model.checkClipboard = { monitor.check() }
+    model.isRecordingPaused = { settings.rules.isPaused }
+    model.onTogglePause = { [weak self] in self?.togglePause() }
+    model.onOpenSettings = { [weak self] in self?.openSettings() }
+    model.onImport = { [weak self] in self?.importFromMaccy() }
+    model.onOpenPrivacySettings = { [weak self] in self?.openPrivacySettings() }
+    monitor.onChange = { if panel.isOpen { model.reload() } }
+    settings.onChange = { [weak self] in
+      self?.updateStatusItem()
+      model.reload()
+    }
+
+    makeStatusItem()
+    panel.prepare()
+    KeyboardShortcuts.onKeyDown(for: .toggle) { panel.toggle() }
+    monitor.start()
+    backUp()
+    let timer = Timer(timeInterval: Self.backupInterval, repeats: true) { [weak self] _ in
+      MainActor.assumeIsolated { self?.backUp() }
+    }
+    timer.tolerance = Self.backupInterval / 10
+    RunLoop.main.add(timer, forMode: .common)
+    backupTimer = timer
+  }
+
+  private func backUp() {
+    guard let store = parts?.store else { return }
+    do {
+      try files.backup.runIfNeeded(store: store, now: .now)
+    } catch {
+      Self.log.error("控えを作れない: \(String(describing: type(of: error)), privacy: .public)")
+    }
+  }
+
+  // MARK: - メニューバー
+
+  private func makeStatusItem() {
+    let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    let menu = NSMenu()
+    let open = NSMenuItem(title: L10n.text("menu.open"), action: #selector(openPanel), keyEquivalent: "")
+    open.setShortcut(for: .toggle)
+    menu.items = [
+      open,
+      NSMenuItem(title: L10n.text("menu.pause"), action: #selector(togglePause), keyEquivalent: ""),
+      .separator(),
+      NSMenuItem(title: L10n.text("menu.settings"), action: #selector(openSettings), keyEquivalent: ""),
+      .separator(),
+      NSMenuItem(title: L10n.text("menu.quit"), action: #selector(quit), keyEquivalent: ""),
+    ]
+    for menuItem in menu.items { menuItem.target = self }
+    item.menu = menu
+    statusItem = item
+    updateStatusItem()
+  }
+
+  private func updateStatusItem() {
+    let isPaused = parts?.settings.rules.isPaused == true
+    let description = isPaused ? L10n.text("history.paused") : L10n.text("app.name")
+    statusItem?.button?.image = NSImage(systemSymbolName: "tray.2", accessibilityDescription: description)
+    statusItem?.button?.appearsDisabled = isPaused
+    statusItem?.button?.toolTip = description
+    statusItem?.menu?.items[1].state = isPaused ? .on : .off
+  }
+
+  // メニューが閉じ終わってから開き、窓が入力を受け取れるようにする。
+  @objc private func openPanel() { DispatchQueue.main.async { self.parts?.panel.open() } }
+  @objc private func togglePause() { parts?.settings.rules.isPaused.toggle() }
+  @objc private func quit() { NSApp.terminate(nil) }
+
+  func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    guard let parts, !parts.model.finishEditing() else { return .terminateNow }
+    return Dialog.confirm(L10n.text("quit.unsaved"), detail: L10n.text("quit.unsaved.detail"), action: L10n.text("quit.discard")) ? .terminateNow : .terminateCancel
+  }
+
+  // MARK: - 設定
+
+  @objc private func openSettings() {
+    guard let parts else { return }
+    parts.panel.close()
+    let actions = SettingsActions(
+      importFromMaccy: { [weak self] in self?.importFromMaccy() },
+      backups: { [files] in ((try? files.backup.list()) ?? []) + [files.backup.beforeRestore].compactMap(\.self) },
+      restore: { [weak self] in self?.restore($0) },
+      showFiles: { [files] in NSWorkspace.shared.activateFileViewerSelecting([files.database]) }
+    )
+    let window = settingsWindow ?? SettingsWindowController(settings: parts.settings, actions: actions)
+    settingsWindow = window
+    window.show()
+  }
+
+  private func openPrivacySettings() {
+    parts?.panel.close()
+    guard let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Pasteboard") else { return }
+    NSWorkspace.shared.open(url)
+  }
+
+  // MARK: - 取り込みと控え
+
+  /// macOS が許可を聞いている間に画面が止まらないよう、裏で読む。
+  private func importFromMaccy() {
+    guard let parts else { return }
+    parts.panel.close()
+    Task {
+      let result = await Task.detached { [store = parts.store] in
+        Result { try MaccyImporter().importPins(into: store) }
+      }.value
+      parts.model.reload()
+      switch result {
+      case .success(let report): Dialog.show(ImportMessage.text(for: report))
+      case .failure(MaccyImportError.accessDenied):
+        if Dialog.confirm(L10n.text("import.denied"), action: L10n.text("import.retry")) { importFromMaccy() }
+      case .failure(let error): Dialog.show(ImportMessage.text(for: error))
+      }
+    }
+  }
+
+  private func restore(_ file: URL) {
+    guard let parts, parts.model.finishEditing(), Dialog.confirm(L10n.text("restore.title", files.date(of: file)), detail: L10n.text("restore.detail"), action: L10n.text("restore.confirm"))
+    else { return }
+    do {
+      try files.backup.restoreKeepingCurrent(file, into: parts.store)
+      parts.model.forgetUndo()
+      parts.model.reload()
+      Dialog.show(L10n.text("restore.done"))
+    } catch {
+      Dialog.show(L10n.text("restore.failed"))
+    }
+  }
+
+  // MARK: - 保存データを開けないとき
+
+  private func openStore() -> Store? {
+    let path = files.database.path
+    // 控えがあるのに保存データが無ければ、空のデータで始めてよいかを聞く。
+    let isMissing = Store.isDataMissing(at: path) && (try? files.backup.list())?.isEmpty == false
+    var failure = ""
+    if !isMissing {
+      do {
+        return try Store(path: path)
+      } catch {
+        failure = error.localizedDescription
+      }
+    }
+    while true {
+      let backups = (try? files.backup.list()) ?? []
+      switch Dialog.askAboutBrokenData(reason: failure, isMissing: isMissing, canRestore: !backups.isEmpty) {
+      case .restore:
+        do {
+          let (store, used) = try Store.replacingBrokenFile(at: path, withFirstReadableOf: backups, now: .now)
+          let restored = L10n.text("broken.restored", files.date(of: used))
+          if isMissing {
+            Dialog.show(restored)
+          } else if Dialog.confirm(restored, detail: L10n.text("broken.kept"), action: L10n.text("broken.show"), cancel: L10n.text("common.ok")) {
+            NSWorkspace.shared.activateFileViewerSelecting([files.database])
+          }
+          return store
+        } catch {
+          failure = error.localizedDescription
+        }
+      case .startEmpty:
+        do {
+          return try Store(path: path)
+        } catch {
+          failure = error.localizedDescription
+        }
+      case .showFiles: NSWorkspace.shared.open(files.folder)
+      case .quit: return nil
+      }
+    }
+  }
+
+  private func showUnusableFolder(_ error: any Error) {
+    Dialog.show(L10n.text("broken.title"), detail: error.localizedDescription)
+  }
+}

@@ -1,0 +1,221 @@
+import AppKit
+import HikidashiCore
+import Testing
+@testable import Hikidashi
+
+@MainActor
+@Suite struct MainViewControllerTests {
+  let pasteboard = NSPasteboard.withUniqueName()
+  let store: Store
+  let model: MainModel
+  let panel: PanelController
+  let mail: ItemGroup
+  var controller: MainViewController { panel.controller }
+
+  init() throws {
+    store = try Store.inMemory()
+    mail = try store.addGroup(name: "メール", icon: "envelope")
+    _ = try store.addItem(name: "名前", body: "中身", to: mail.id)
+    _ = try store.addItem(name: "", body: "履歴の文字", to: ItemGroup.unregisteredID)
+    model = MainModel(store: store, writer: ClipboardWriter(), pasteboard: pasteboard)
+    panel = PanelController(model: model, defaults: MemoryDefaults())
+    model.resetForOpening()
+    controller.view.layoutSubtreeIfNeeded()
+  }
+
+  private func cell() throws -> ItemCell {
+    try #require(controller.items.table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? ItemCell)
+  }
+  private func click(x: CGFloat) throws {
+    let cell = try cell()
+    cell.layoutSubtreeIfNeeded()
+    controller.items.handleClick(row: 0, at: controller.items.table.convert(NSPoint(x: x, y: cell.bounds.midY), from: cell))
+  }
+  private func press(_ characters: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = []) -> Bool {
+    controller.handle(NSEvent.keyEvent(
+      with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil,
+      characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!)
+  }
+
+  @Test func singleClickOnNameOrBodyStartsEditing() throws {
+    try click(x: ItemCell.leading + 5)
+    #expect(model.editing == .item(model.rows[0].id, .name))
+    model.perform(.cancelEdit)
+    let width = try cell().bounds.width
+    try click(x: ItemCell.leading + ItemCell.nameWidth(in: width) + 20)
+    #expect(model.editing == .item(model.rows[0].id, .body))
+  }
+
+  @Test func clickOnMarginOrHistoryRowOnlySelects() throws {
+    try click(x: 3)
+    #expect(model.editing == nil)
+    model.select(scope: .history)
+    try click(x: ItemCell.leading + 5)
+    #expect(model.editing == nil)
+    #expect(model.status == nil)
+  }
+
+  @Test func visibleRowsShowTheirNumber() throws {
+    #expect(try cell().number == 1)
+  }
+
+  @Test func editorOpensEveryTime() {
+    let table = controller.items.table
+    for body in ["一", "二"] {
+      let count = model.rows.count
+      model.perform(.newItem)
+      #expect(table.numberOfRows == count + 1)
+      #expect(table.rect(ofRow: 0).height > 40)
+      controller.items.editor.bodyView.string = body
+      model.perform(.commitEdit)
+    }
+    for _ in 0..<2 {
+      model.perform(.editName)
+      #expect(table.rect(ofRow: model.selectedIndex!).height > 40)
+      model.perform(.commitEdit)
+      #expect(table.rect(ofRow: model.selectedIndex!).height < 40)
+    }
+  }
+
+  @Test func editorGrowsForWrappedText() {
+    let table = controller.items.table
+    model.perform(.newItem)
+    let short = table.rect(ofRow: 0).height
+    model.perform(.cancelEdit)
+    _ = try? store.updateBody(model.rows[0].id, String(repeating: "折り返す長い文。", count: 40))
+    model.perform(.editName)
+    #expect(table.rect(ofRow: 0).height > short)
+  }
+
+  @Test func savingUsesTheTextOnScreen() throws {
+    let id = model.rows[0].id
+    model.perform(.editBody)
+    controller.items.editor.bodyView.string = "画面に見えている中身"
+    model.perform(.commitEdit)
+    #expect(try store.item(id)?.body == "画面に見えている中身")
+
+    model.select(scope: .group(mail.id)); model.beginRenamingGroup()
+    controller.groupList.editingField?.stringValue = "見えている名前"
+    model.perform(.commitEdit)
+    #expect(model.groups.first?.name == "見えている名前")
+  }
+
+  @Test func undoDoesNotReachThePreviousItem() throws {
+    let body = controller.items.editor.bodyView
+    _ = try store.addItem(name: "次", body: "bravo-bravo", to: mail.id)
+    model.perform(.editBody)
+    body.insertText("X", replacementRange: NSRange(location: 0, length: 0))
+    #expect(body.undoManager?.canUndo == true)
+    model.perform(.commitEdit)
+    model.perform(.selectNext); model.perform(.editBody)
+    #expect(body.string == "bravo-bravo")
+    #expect(body.undoManager?.canUndo == false)
+  }
+
+  @Test func editorOpensAgainAfterReopening() {
+    let table = controller.items.table
+    for _ in 0..<2 {
+      model.perform(.editName)
+      #expect(table.rect(ofRow: 0).height > 40)
+      model.resetForOpening()
+      #expect(table.rect(ofRow: 0).height < 40)
+    }
+  }
+
+  @Test func clickOutsideThePickerOnlyClosesIt() {
+    _ = press("k", 40, .command)
+    controller.view.layoutSubtreeIfNeeded()
+    let middle = NSPoint(x: controller.view.bounds.midX, y: controller.view.bounds.maxY - 70)
+    #expect(!controller.closePicker(forClickAt: middle))
+    #expect(controller.isPickerOpen)
+    #expect(controller.closePicker(forClickAt: NSPoint(x: 5, y: 5)))
+    #expect(!controller.isPickerOpen)
+    #expect(!controller.closePicker(forClickAt: NSPoint(x: 5, y: 5)))
+  }
+
+  @Test func rowButtonUsesTheItem() throws {
+    try cell().onUse()
+    #expect(pasteboard.string(forType: .string) == "中身")
+  }
+
+  @Test func clickOutsideSavesThenCloses() throws {
+    let id = model.rows[0].id
+    model.perform(.editName)
+    controller.items.editor.nameField.stringValue = "直した名前"
+    panel.focusLeftPanel()
+    #expect(model.editing == nil)
+    #expect(try store.item(id)?.name == "直した名前")
+  }
+
+  @Test func panelStaysOpenWhileDragging() {
+    model.perform(.editName)
+    controller.isDragging = true
+    panel.focusLeftPanel()
+    #expect(model.editing != nil)
+  }
+
+  @Test func tabMovesThroughSearchItemsAndGroups() {
+    #expect(model.focus == .search)
+    for expected in [Focus.items, .groups, .search] {
+      #expect(press("\t", 48))
+      #expect(model.focus == expected)
+    }
+    #expect(press("\u{19}", 48, .shift))
+    #expect(model.focus == .groups)
+  }
+
+  @Test func typingOutsideTheFieldReturnsToSearch() {
+    model.focus = .items
+    #expect(!press("a", 0))
+    #expect(model.focus == .search)
+  }
+
+  @Test func pickerTakesKeysUntilClosed() {
+    #expect(press("k", 40, .command))
+    #expect(controller.isPickerOpen)
+    #expect(press("\u{1b}", 53))
+    #expect(!controller.isPickerOpen)
+  }
+
+  @Test func leavingThePanelClosesThePicker() {
+    _ = press("g", 5, .command)
+    panel.focusLeftPanel()
+    #expect(!controller.isPickerOpen)
+  }
+
+  @Test func groupListFollowsTheDesign() {
+    let id = mail.id
+    #expect(controller.groupList.entries == [.scope(.all), .scope(.group(id)), .scope(.group(ItemGroup.ungroupedID)), .add, .separator, .scope(.history)])
+    model.perform(.newGroup)
+    #expect(controller.groupList.entries[2] == .draft)
+  }
+
+  @Test func itemsDropOnGroupsButNotOnAll() {
+    #expect(controller.groupList.dropTarget(row: 0) == nil)
+    #expect(controller.groupList.dropTarget(row: 1) == mail.id)
+    #expect(controller.groupList.dropTarget(row: 2) == ItemGroup.ungroupedID)
+    #expect(controller.groupList.dropTarget(row: 3) == nil)
+    #expect(controller.groupList.dropTarget(row: 5) == ItemGroup.unregisteredID)
+  }
+
+  @Test func emptyViewFollowsTheState() {
+    #expect(controller.emptyView.isHidden)
+    controller.searchField.stringValue = "無い語"
+    model.setQuery("無い語")
+    #expect(!controller.emptyView.isHidden)
+    model.select(scope: .all)
+    #expect(controller.searchField.stringValue == "無い語")
+    model.perform(.newItem)
+    #expect(controller.emptyView.isHidden)
+    #expect(controller.searchField.stringValue == "")
+  }
+
+  @Test func historyShowsThatRecordingIsOff() {
+    model.canReadClipboard = { false }
+    #expect(model.recordingNotice == nil)
+    model.select(scope: .history)
+    #expect(model.recordingNotice == L10n.text("history.noAccess"))
+    model.isRecordingPaused = { true }
+    #expect(model.recordingNotice == L10n.text("history.paused"))
+  }
+}
