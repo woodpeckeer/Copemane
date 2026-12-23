@@ -155,7 +155,11 @@ public final class Store: Sendable {
           sql: "UPDATE item SET groupID = ?, position = ?, copiedAt = ? WHERE id = ?",
           arguments: [groupID, Self.nextPosition(in: groupID, db), copiedAt.timeIntervalSince1970, item.id]
         )
-        if groupID != ItemGroup.unregisteredID, item.name.isEmpty { try Self.setName(Self.name(for: item), of: item, db) }
+        if groupID == ItemGroup.unregisteredID {
+          if item.name == Self.name(for: item) { try Self.setName("", of: item, db) }
+        } else if item.name.isEmpty {
+          try Self.setName(Self.name(for: item), of: item, db)
+        }
       }
       return items
     }
@@ -374,6 +378,8 @@ extension Store {
       // 自動で付いた名前の取り外し
       if item.name.isEmpty, groupID == ItemGroup.unregisteredID, current.name == name(for: item) {
         try setName("", of: current, db)
+      } else if groupID != ItemGroup.unregisteredID, current.name.isEmpty {
+        try setName(item.name, of: current, db)
       }
       try db.execute(
         sql: "UPDATE item SET groupID = ?, position = ?, copiedAt = ? WHERE id = ?",

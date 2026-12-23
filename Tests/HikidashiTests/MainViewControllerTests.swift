@@ -116,6 +116,49 @@ import Testing
     #expect(table.selectedRowIndexes == [2])
   }
 
+  @Test func deselectingKeepsTheScrollPosition() throws {
+    for i in 0..<60 { _ = try store.addItem(name: "項目\(i)", body: "\(i)", to: mail.id) }
+    model.select(scope: .group(mail.id))
+    controller.view.layoutSubtreeIfNeeded()
+    let items = controller.items, ids = model.rows.map(\.id)
+    items.table.selectRowIndexes([45], byExtendingSelection: true)
+    items.table.scrollRowToVisible(0)
+    let position = items.contentView.bounds.minY
+    items.table.deselectRow(0)
+    #expect(items.contentView.bounds.minY == position)
+    #expect(model.selectedIDs == [ids[45]])
+    #expect(model.cursorID == ids[0])
+  }
+
+  @Test func extendingAfterADistantClickStartsAtTheClickedRow() throws {
+    let ids = try addThree()
+    _ = try store.addItem(name: "四", body: "四", to: mail.id)
+    model.reload()
+    controller.items.table.selectRowIndexes([2], byExtendingSelection: true)
+    #expect(model.selectedIDs == [ids[0], ids[2]])
+    model.perform(.extendNext)
+    #expect(model.selectedRows.map(\.name) == ["三", "四"])
+  }
+
+  @Test func theFrameIsDrawnOnTheCursorRow() throws {
+    _ = try addThree()
+    let table = controller.items.table
+    func framed() -> [Int] {
+      (0..<3).filter { (table.rowView(atRow: $0, makeIfNecessary: true) as? EmphasizedRowView)?.hasCursor == true }
+    }
+    #expect(framed() == [])
+    model.perform(.cursorNext)
+    #expect(framed() == [1])
+    #expect(table.selectedRowIndexes == [0])
+  }
+
+  @Test func theRowButtonCopiesOnlyThatRow() throws {
+    _ = try addThree()
+    model.perform(.selectAll)
+    try cell().onUse()
+    #expect(pasteboard.string(forType: .string) == "中身")
+  }
+
   @Test func everySelectedRowIsDragged() throws {
     let ids = try addThree()
     let items = controller.items
