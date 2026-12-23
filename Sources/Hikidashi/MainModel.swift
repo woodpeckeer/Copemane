@@ -462,7 +462,7 @@ final class MainModel {
   }
 
   func beginRenamingGroup() {
-    clearStatus()
+    if status?.isError != true { clearStatus() }
     guard finishEditing(), let group = selectedGroup else { return }
     draftName = group.name
     editing = .group(group.id)
