@@ -77,6 +77,10 @@ private func press(_ characters: String, _ code: UInt16 = 0, _ flags: NSEvent.Mo
     several.hasMultipleSelection = true
     #expect(command(for: press("\u{1b}", Key.escape), in: several) == .collapseSelection)
     #expect(command(for: press("w", 13, .command), in: several) == .close)
+    var groups = idle
+    groups.focus = .groups
+    #expect(command(for: press("", Key.down, .shift), in: groups) == nil)
+    #expect(command(for: press("\r", Key.return, .option), in: groups) == nil)
   }
 
   @Test func typingGoesToTheField() {

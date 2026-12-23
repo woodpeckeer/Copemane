@@ -62,6 +62,15 @@ import Testing
     #expect(titles(model.actionEntries()).last == L10n.text("history.openSettings"))
   }
 
+  @Test func severalItemsHaveOnlyTheActionsForAll() throws {
+    try store.addItem(name: "分類なし", body: "b", to: ItemGroup.ungroupedID)
+    model.reload(); model.perform(.selectAll)
+    let keys = ["item.use", "action.copyKeepOpen", "action.pickGroup", "action.delete", "menu.pause"]
+    #expect(titles(model.actionEntries()) == keys.map { L10n.text($0) })
+    #expect(model.groupEntries().map(\.isPartlyCurrent) == [true, true, false])
+    #expect(model.groupEntries().allSatisfy { !$0.isCurrent })
+  }
+
   @Test func groupActionsIncludeIconDeleteReorder() {
     model.select(scope: .group(mail.id)); model.focus = .groups
     #expect(titles(model.actionEntries()) == ["action.groupIcon", "action.moveUp", "action.moveDown", "action.deleteGroup"].map { L10n.text($0) })
