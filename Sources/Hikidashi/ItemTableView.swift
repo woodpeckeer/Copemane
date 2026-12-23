@@ -141,7 +141,7 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
     }
   }
 
-  /// 画面の先頭にある、⌘1 で選ぶ項目
+  /// ⌘1 の対象になる項目
   var firstVisibleItem: Int {
     let first = firstVisibleRow
     for case .item(let index) in lines.dropFirst(first) { return index }
