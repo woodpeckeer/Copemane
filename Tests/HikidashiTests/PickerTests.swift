@@ -81,6 +81,15 @@ import Testing
     }
   }
 
+  @Test func recordingCanBePausedFromTheActions() {
+    var toggled = 0
+    model.onTogglePause = { toggled += 1 }
+    model.actionEntries().first { $0.title == L10n.text("menu.pause") }?.run()
+    #expect(toggled == 1)
+    model.isRecordingPaused = { true }
+    #expect(titles(model.actionEntries()).contains(L10n.text("action.resume")))
+  }
+
   @Test func filterNarrowsEntries() {
     let picker = PickerState(entries: ["メール", "コマンド", "Mail"].map { PickerEntry(title: $0) {} })
     picker.filter = "ＭＡＩＬ"

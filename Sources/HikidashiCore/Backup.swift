@@ -34,15 +34,18 @@ public struct Backup: Sendable {
     let contents = try Self.read(from: store)
     guard !contents.items.isEmpty else { return nil }
 
+    try write(contents, to: file)
+    for old in try list().dropFirst(Self.keptFiles) { try FileManager.default.removeItem(at: old) }
+    return file
+  }
+
+  private func write(_ contents: Contents, to file: URL) throws {
     let files = FileManager.default
     try files.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
     try encoder.encode(contents).write(to: file, options: .atomic)
     try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-
-    for old in try list().dropFirst(Self.keptFiles) { try files.removeItem(at: old) }
-    return file
   }
 
   /// 控えのファイルを新しい順に返す。
@@ -53,10 +56,33 @@ public struct Backup: Sendable {
       .sorted { $0.lastPathComponent > $1.lastPathComponent }
   }
 
+  private var beforeRestoreFile: URL { directory.appending(path: "before-restore.json") }
+
+  /// 最後に控えから戻したときの、戻す前のデータ。
+  public var beforeRestore: URL? {
+    FileManager.default.fileExists(atPath: beforeRestoreFile.path) ? beforeRestoreFile : nil
+  }
+
+  /// 今のデータを残してから、控えの内容に入れ替える。
+  public func restoreKeepingCurrent(_ file: URL, into store: Store) throws {
+    let contents = try Self.decode(file)
+    let current = try Self.read(from: store)
+    if !current.items.isEmpty { try write(current, to: beforeRestoreFile) }
+    try Self.replace(with: contents, in: store)
+  }
+
   /// 登録した項目とグループを、控えの内容に入れ替える。履歴は残す。
   public func restore(_ file: URL, into store: Store) throws {
+    try Self.replace(with: Self.decode(file), in: store)
+  }
+
+  private static func decode(_ file: URL) throws -> Contents {
     let contents = try JSONDecoder().decode(Contents.self, from: Data(contentsOf: file))
-    guard contents.version == Self.version else { throw CocoaError(.fileReadCorruptFile) }
+    guard contents.version == version else { throw CocoaError(.fileReadCorruptFile) }
+    return contents
+  }
+
+  private static func replace(with contents: Contents, in store: Store) throws {
     try store.queue.write { db in
       let fixed: StatementArguments = [ItemGroup.unregisteredID, ItemGroup.ungroupedID]
       try db.execute(sql: "DELETE FROM item WHERE groupID <> ?", arguments: [ItemGroup.unregisteredID])
@@ -76,6 +102,11 @@ public struct Backup: Sendable {
         )
         try Store.insertNew(item, db)
       }
+      // 登録した中身は、履歴には載せない。
+      try db.execute(
+        sql: "DELETE FROM item WHERE groupID = ? AND bodyHash IN (SELECT bodyHash FROM item WHERE groupID <> ?)",
+        arguments: [ItemGroup.unregisteredID, ItemGroup.unregisteredID]
+      )
       for (scope, mode) in contents.sorts {
         try db.execute(sql: "INSERT INTO scopeSort (scope, mode) VALUES (?, ?)", arguments: [scope, mode])
       }

@@ -15,7 +15,7 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
   }
 
   let table = FocusableTableView()
-  private let editor = ItemEditor()
+  let editor = ItemEditor()
   private let model: MainModel
   private var isSyncing = false
 
@@ -43,10 +43,6 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
     table.setAccessibilityLabel(L10n.text("item.body.placeholder"))
     table.menuEntries = { [weak self] row in self?.menuEntries(row) ?? [] }
 
-    editor.onChange = { [weak model] name, body in
-      model?.draftName = name
-      model?.draftBody = body
-    }
     editor.onFocus = { [weak model] in model?.editingFieldDidFocus($0) }
     editor.onHeightChange = { [weak self] in self?.updateEditorHeight() }
 
@@ -91,6 +87,12 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
       table.layoutSubtreeIfNeeded()
     }
     editor.focus(field)
+  }
+
+  func readDraft() {
+    guard shownEditing != nil else { return }
+    model.draftName = editor.nameField.stringValue
+    model.draftBody = editor.bodyView.string
   }
 
   func insertNewline() { editor.insertNewline() }
@@ -195,14 +197,13 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
   }
 
   private func use(_ id: Int64) {
-    model.finishEditingBeforeClosing()
+    guard model.finishEditing() else { return }
     model.select(rowID: id)
     model.perform(.use(plainText: false))
   }
 
   private func menuEntries(_ row: Int) -> [PickerEntry] {
-    guard row != editingRow else { return [] }
-    model.finishEditingBeforeClosing()
+    guard row != editingRow || row < 0, model.finishEditing() else { return [] }
     if let item = itemRow(at: row) { model.select(rowID: item.id) }
     model.focus = .items
     return model.actionEntries()

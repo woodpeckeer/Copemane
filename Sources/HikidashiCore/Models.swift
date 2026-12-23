@@ -23,6 +23,13 @@ public struct Item: Identifiable, Equatable, Sendable {
 }
 
 /// 一覧の 1 行。中身は先頭だけを持つ。
+/// グループの削除を戻すための、削除する前の状態。
+public struct DeletedGroup: Sendable {
+  public let group: ItemGroup
+  let items: [Item]
+  let sortMode: SortMode
+}
+
 public struct ItemRow: Identifiable, Equatable, Sendable {
   public static let previewLength = 500
 

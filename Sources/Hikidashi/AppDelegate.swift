@@ -67,6 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     model.canReadClipboard = { monitor.canRead }
     model.checkClipboard = { monitor.check() }
     model.isRecordingPaused = { settings.rules.isPaused }
+    model.onTogglePause = { [weak self] in self?.togglePause() }
     model.onOpenSettings = { [weak self] in self?.openSettings() }
     model.onImport = { [weak self] in self?.importFromMaccy() }
     model.onOpenPrivacySettings = { [weak self] in self?.openPrivacySettings() }
@@ -122,7 +123,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private func updateStatusItem() {
     let isPaused = parts?.settings.rules.isPaused == true
     let description = isPaused ? L10n.text("history.paused") : L10n.text("app.name")
-    statusItem?.button?.image = NSImage(systemSymbolName: isPaused ? "pause.circle" : "tray.full", accessibilityDescription: description)
+    statusItem?.button?.image = NSImage(systemSymbolName: "tray.2", accessibilityDescription: description)
+    statusItem?.button?.appearsDisabled = isPaused
     statusItem?.button?.toolTip = description
     statusItem?.menu?.items[1].state = isPaused ? .on : .off
   }
@@ -132,8 +134,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   @objc private func togglePause() { parts?.settings.rules.isPaused.toggle() }
   @objc private func quit() { NSApp.terminate(nil) }
 
-  func applicationWillTerminate(_ notification: Notification) {
-    parts?.model.finishEditingBeforeClosing()
+  func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    guard let parts, !parts.model.finishEditing() else { return .terminateNow }
+    return Dialog.confirm(L10n.text("quit.unsaved"), detail: L10n.text("quit.unsaved.detail"), action: L10n.text("quit.discard")) ? .terminateNow : .terminateCancel
   }
 
   // MARK: - 設定
@@ -143,7 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     parts.panel.close()
     let actions = SettingsActions(
       importFromMaccy: { [weak self] in self?.importFromMaccy() },
-      backups: { [files] in (try? files.backup.list()) ?? [] },
+      backups: { [files] in ((try? files.backup.list()) ?? []) + [files.backup.beforeRestore].compactMap(\.self) },
       restore: { [weak self] in self?.restore($0) },
       showFiles: { [files] in NSWorkspace.shared.activateFileViewerSelecting([files.database]) }
     )
@@ -179,10 +182,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   private func restore(_ file: URL) {
-    guard let parts, Dialog.confirm(L10n.text("restore.title", files.date(of: file)), detail: L10n.text("restore.detail"), action: L10n.text("restore.confirm"))
+    guard let parts, parts.model.finishEditing(), Dialog.confirm(L10n.text("restore.title", files.date(of: file)), detail: L10n.text("restore.detail"), action: L10n.text("restore.confirm"))
     else { return }
     do {
-      try files.backup.restore(file, into: parts.store)
+      try files.backup.restoreKeepingCurrent(file, into: parts.store)
+      parts.model.forgetUndo()
       parts.model.reload()
       Dialog.show(L10n.text("restore.done"))
     } catch {
@@ -193,26 +197,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   // MARK: - 保存データを開けないとき
 
   private func openStore() -> Store? {
-    var failure: any Error
-    do {
-      return try Store(path: files.database.path)
-    } catch {
-      failure = error
+    let path = files.database.path
+    // 控えがあるのに保存データが無ければ、空のデータで始めてよいかを聞く。
+    let isMissing = Store.isDataMissing(at: path) && (try? files.backup.list())?.isEmpty == false
+    var failure = ""
+    if !isMissing {
+      do {
+        return try Store(path: path)
+      } catch {
+        failure = error.localizedDescription
+      }
     }
     while true {
       let backups = (try? files.backup.list()) ?? []
-      switch Dialog.askAboutBrokenData(reason: failure.localizedDescription, canRestore: !backups.isEmpty) {
+      switch Dialog.askAboutBrokenData(reason: failure, isMissing: isMissing, canRestore: !backups.isEmpty) {
       case .restore:
         do {
-          let (store, used) = try Store.replacingBrokenFile(at: files.database.path, withFirstReadableOf: backups, now: .now)
-          if Dialog.confirm(L10n.text("broken.restored", files.date(of: used)), detail: L10n.text("broken.kept"), action: L10n.text("broken.show"), cancel: L10n.text("common.ok")) {
+          let (store, used) = try Store.replacingBrokenFile(at: path, withFirstReadableOf: backups, now: .now)
+          let restored = L10n.text("broken.restored", files.date(of: used))
+          if isMissing {
+            Dialog.show(restored)
+          } else if Dialog.confirm(restored, detail: L10n.text("broken.kept"), action: L10n.text("broken.show"), cancel: L10n.text("common.ok")) {
             NSWorkspace.shared.activateFileViewerSelecting([files.database])
           }
           return store
         } catch {
-          failure = error
+          failure = error.localizedDescription
         }
-      case .showFiles: NSWorkspace.shared.activateFileViewerSelecting([files.database])
+      case .startEmpty:
+        do {
+          return try Store(path: path)
+        } catch {
+          failure = error.localizedDescription
+        }
+      case .showFiles: NSWorkspace.shared.open(files.folder)
       case .quit: return nil
       }
     }

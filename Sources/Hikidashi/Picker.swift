@@ -102,6 +102,7 @@ extension MainModel {
     if scope != .history { entries.append(action("action.cycleSort", "⇧⌘S", .cycleSort)) }
     entries += [
       action("action.removeLatest", "⌥⌘⌫", .removeLatestHistory),
+      PickerEntry(title: L10n.text(isRecordingPaused() ? "action.resume" : "menu.pause")) { [weak self] in self?.onTogglePause() },
       action("action.settings", "⌘,", .openSettings),
       PickerEntry(title: L10n.text("settings.import")) { [weak self] in self?.onImport() },
     ]

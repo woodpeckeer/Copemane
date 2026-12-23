@@ -93,7 +93,7 @@
 "settings.backup.none" = "控えはまだありません";
 "settings.showFiles" = "保存場所を Finder で表示";
 "restore.title" = "%@ の控えに戻しますか";
-"restore.detail" = "登録した項目とグループが、控えの内容に入れ替わります。控えの後に加えた変更は消えます。履歴は残ります";
+"restore.detail" = "登録した項目とグループが、控えの内容に入れ替わります。控えの後に加えた変更は消えます。履歴は残ります。今のデータは「最後に控えから戻す前のデータ」として残します";
 "restore.confirm" = "戻す";
 "restore.done" = "控えから戻しました";
 "restore.failed" = "控えを読めないため、戻していません。今のデータは変わっていません";
@@ -113,7 +113,7 @@
 "broken.restored" = "%@ の控えから戻しました";
 "broken.kept" = "開けなかった元のファイルは、名前に「broken」を付けて同じフォルダに残しています。履歴を含むため、要らなければ削除してください";
 "broken.show" = "Finder で表示";
-"group.delete.done" = "「%@」を削除しました。項目は「グループなし」にあります";
+"group.delete.done" = "「%@」を削除しました。項目は「グループなし」にあります。⌘Z で戻せます";
 "icon.folder" = "フォルダ";
 "icon.envelope" = "封筒";
 "icon.terminal" = "ターミナル";
@@ -144,3 +144,11 @@
 "icon.key" = "鍵";
 "icon.flag" = "旗";
 "icon.bolt" = "稲妻";
+"status.tooLongToEdit" = "長すぎるため、ここでは直せません。新しく作り直してください";
+"action.resume" = "記録を再開";
+"restore.before" = "最後に控えから戻す前のデータ";
+"broken.missing" = "保存データのファイルが無いか、空になっています。控えは残っています。\n\n%@";
+"broken.startEmpty" = "空のデータで始める";
+"quit.unsaved" = "直した内容を保存できていません";
+"quit.unsaved.detail" = "終了すると、欄に入力した内容は失われます";
+"quit.discard" = "保存せずに終了";

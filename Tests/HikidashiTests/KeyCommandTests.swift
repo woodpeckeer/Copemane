@@ -45,6 +45,20 @@ private func press(_ characters: String, _ code: UInt16 = 0, _ flags: NSEvent.Mo
     #expect(command(for: press("e", 14, [.command, .capsLock]), in: idle) == .editName)
   }
 
+  @Test func undoFollowsTheLastOperation() {
+    var searching = idle
+    searching.queryIsEmpty = false
+    #expect(command(for: press("z", 6, .command), in: searching) == nil)
+    searching.undoesItemsFirst = true
+    #expect(command(for: press("z", 6, .command), in: searching) == .undo)
+  }
+
+  @Test func windowClosesWhileEditing() {
+    var editing = idle
+    editing.isEditing = true
+    #expect(command(for: press("w", 13, .command), in: editing) == .close)
+  }
+
   @Test func typingGoesToTheField() {
     #expect(command(for: press("a", 0), in: idle) == nil)
     #expect(command(for: press("1", 18), in: idle) == nil)

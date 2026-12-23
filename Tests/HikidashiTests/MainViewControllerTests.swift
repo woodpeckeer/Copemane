@@ -66,7 +66,7 @@ import Testing
       model.perform(.newItem)
       #expect(table.numberOfRows == count + 1)
       #expect(table.rect(ofRow: 0).height > 40)
-      model.draftBody = body
+      controller.items.editor.bodyView.string = body
       model.perform(.commitEdit)
     }
     for _ in 0..<2 {
@@ -87,6 +87,52 @@ import Testing
     #expect(table.rect(ofRow: 0).height > short)
   }
 
+  @Test func savingUsesTheTextOnScreen() throws {
+    let id = model.rows[0].id
+    model.perform(.editBody)
+    controller.items.editor.bodyView.string = "画面に見えている中身"
+    model.perform(.commitEdit)
+    #expect(try store.item(id)?.body == "画面に見えている中身")
+
+    model.select(scope: .group(mail.id)); model.beginRenamingGroup()
+    controller.groupList.editingField?.stringValue = "見えている名前"
+    model.perform(.commitEdit)
+    #expect(model.groups.first?.name == "見えている名前")
+  }
+
+  @Test func undoDoesNotReachThePreviousItem() throws {
+    let body = controller.items.editor.bodyView
+    _ = try store.addItem(name: "次", body: "bravo-bravo", to: mail.id)
+    model.perform(.editBody)
+    body.insertText("X", replacementRange: NSRange(location: 0, length: 0))
+    #expect(body.undoManager?.canUndo == true)
+    model.perform(.commitEdit)
+    model.perform(.selectNext); model.perform(.editBody)
+    #expect(body.string == "bravo-bravo")
+    #expect(body.undoManager?.canUndo == false)
+  }
+
+  @Test func editorOpensAgainAfterReopening() {
+    let table = controller.items.table
+    for _ in 0..<2 {
+      model.perform(.editName)
+      #expect(table.rect(ofRow: 0).height > 40)
+      model.resetForOpening()
+      #expect(table.rect(ofRow: 0).height < 40)
+    }
+  }
+
+  @Test func clickOutsideThePickerOnlyClosesIt() {
+    _ = press("k", 40, .command)
+    controller.view.layoutSubtreeIfNeeded()
+    let middle = NSPoint(x: controller.view.bounds.midX, y: controller.view.bounds.maxY - 70)
+    #expect(!controller.closePicker(forClickAt: middle))
+    #expect(controller.isPickerOpen)
+    #expect(controller.closePicker(forClickAt: NSPoint(x: 5, y: 5)))
+    #expect(!controller.isPickerOpen)
+    #expect(!controller.closePicker(forClickAt: NSPoint(x: 5, y: 5)))
+  }
+
   @Test func rowButtonUsesTheItem() throws {
     try cell().onUse()
     #expect(pasteboard.string(forType: .string) == "中身")
@@ -95,7 +141,7 @@ import Testing
   @Test func clickOutsideSavesThenCloses() throws {
     let id = model.rows[0].id
     model.perform(.editName)
-    model.draftName = "直した名前"
+    controller.items.editor.nameField.stringValue = "直した名前"
     panel.focusLeftPanel()
     #expect(model.editing == nil)
     #expect(try store.item(id)?.name == "直した名前")

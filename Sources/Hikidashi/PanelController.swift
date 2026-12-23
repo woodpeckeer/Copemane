@@ -39,6 +39,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     panel.setContentSize(size)
     panel.delegate = self
     panel.keyHandler = { [weak controller] in controller?.handle($0) ?? false }
+    panel.clickHandler = { [weak controller] in controller?.closePicker(forClickAt: $0.locationInWindow) ?? false }
     model.onClose = { [weak self] in self?.close() }
   }
 
@@ -65,7 +66,7 @@ final class PanelController: NSObject, NSWindowDelegate {
   }
 
   func close() {
-    model.finishEditingBeforeClosing()
+    guard model.finishEditing() else { return }
     controller.closePicker()
     panel.orderOut(nil)
   }
@@ -92,6 +93,7 @@ final class PanelController: NSObject, NSWindowDelegate {
 
 private final class Panel: NSPanel {
   var keyHandler: (NSEvent) -> Bool = { _ in false }
+  var clickHandler: (NSEvent) -> Bool = { _ in false }
 
   var contentLayoutSize: NSSize { contentView?.frame.size ?? frame.size }
 
@@ -105,6 +107,7 @@ private final class Panel: NSPanel {
 
   override func sendEvent(_ event: NSEvent) {
     if event.type == .keyDown, keyHandler(event) { return }
+    if [.leftMouseDown, .rightMouseDown].contains(event.type), clickHandler(event) { return }
     super.sendEvent(event)
   }
 }

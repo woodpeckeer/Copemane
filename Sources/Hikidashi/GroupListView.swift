@@ -13,7 +13,7 @@ final class GroupListView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
   let table = FocusableTableView()
   private let model: MainModel
   private var isSyncing = false
-  private weak var editingField: NSTextField?
+  private(set) weak var editingField: NSTextField?
 
   init(model: MainModel) {
     self.model = model
@@ -143,8 +143,9 @@ final class GroupListView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
     return cell
   }
 
-  func controlTextDidChange(_ notification: Notification) {
-    if let field = notification.object as? NSTextField { model.draftName = field.stringValue }
+  func readDraft() {
+    guard case .group = model.editing, let editingField else { return }
+    model.draftName = editingField.stringValue
   }
 
   // MARK: - クリック
@@ -152,6 +153,8 @@ final class GroupListView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
   func tableViewSelectionDidChange(_ notification: Notification) {
     guard !isSyncing, entries.indices.contains(table.selectedRow), case .scope(let scope) = entries[table.selectedRow] else { return }
     model.select(scope: scope)
+    // 編集を保存できず移らなかったときは、選択を元の行に合わせる。
+    if model.scope != scope { reload() }
   }
 
   @objc private func clickRow() {
@@ -166,7 +169,8 @@ final class GroupListView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
 
   private func menuEntries(_ row: Int) -> [PickerEntry] {
     guard entries.indices.contains(row), case .scope(let scope) = entries[row] else { return [] }
-    if scope != model.scope { model.select(scope: scope) } else { model.finishEditingBeforeClosing() }
+    guard model.finishEditing() else { return [] }
+    if scope != model.scope { model.select(scope: scope) }
     model.focus = .groups
     return model.actionEntries()
   }

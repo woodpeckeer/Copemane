@@ -26,6 +26,12 @@ public final class Store: Sendable {
     try Self.migrator.migrate(queue)
   }
 
+  /// ファイルが無いか、0 バイトか。開くと空のデータとして始まる。
+  public static func isDataMissing(at path: String) -> Bool {
+    let size = try? FileManager.default.attributesOfItem(atPath: path)[.size] as? Int
+    return (size ?? 0) == 0
+  }
+
   public static func inMemory() throws -> Store {
     try Store(queue: DatabaseQueue())
   }
@@ -187,19 +193,42 @@ public final class Store: Sendable {
   }
 
   /// グループを消し、中の項目を「グループなし」の末尾へ移す。
-  public func deleteGroup(_ id: Int64) throws {
+  @discardableResult
+  public func deleteGroup(_ id: Int64) throws -> DeletedGroup {
     try Self.requireUserGroup(id)
-    try queue.write { db in
+    return try queue.write { db in
+      guard let group = try Self.groups(db).first(where: { $0.id == id }) else { throw StoreError.notFound }
+      let items = try Self.registeredItems(db).filter { $0.groupID == id }
+      let deleted = DeletedGroup(group: group, items: items, sortMode: try Self.sortMode(.group(id), db))
       let base = try Self.nextPosition(in: ItemGroup.ungroupedID, db)
-      let ids = try Int64.fetchAll(db, sql: "SELECT id FROM item WHERE groupID = ? ORDER BY position, id", arguments: [id])
-      for (offset, itemID) in ids.enumerated() {
+      for (offset, item) in items.enumerated() {
         try db.execute(
           sql: "UPDATE item SET groupID = ?, position = ? WHERE id = ?",
-          arguments: [ItemGroup.ungroupedID, base + offset, itemID]
+          arguments: [ItemGroup.ungroupedID, base + offset, item.id]
         )
       }
       try db.execute(sql: "DELETE FROM scopeSort WHERE scope = ?", arguments: [ListScope.group(id).key])
       try db.execute(sql: "DELETE FROM itemGroup WHERE id = ?", arguments: [id])
+      return deleted
+    }
+  }
+
+  /// 削除したグループを作り直し、「グループなし」に残っている項目を元の順番で戻す。
+  public func restoreGroup(_ deleted: DeletedGroup) throws {
+    try queue.write { db in
+      let group = deleted.group
+      let name = try Self.validGroupName(group.name, except: nil, db)
+      try db.execute(
+        sql: "INSERT INTO itemGroup (id, name, icon, position) VALUES (?, ?, ?, ?)",
+        arguments: [group.id, name, group.icon, group.position]
+      )
+      for item in deleted.items {
+        try db.execute(
+          sql: "UPDATE item SET groupID = ?, position = ? WHERE id = ? AND groupID = ?",
+          arguments: [group.id, item.position, item.id, ItemGroup.ungroupedID]
+        )
+      }
+      try Self.setSortMode(deleted.sortMode, for: .group(group.id), db)
     }
   }
 
@@ -210,9 +239,7 @@ public final class Store: Sendable {
   }
 
   public func setSortMode(_ mode: SortMode, for scope: ListScope) throws {
-    try queue.write {
-      try $0.execute(sql: "INSERT OR REPLACE INTO scopeSort (scope, mode) VALUES (?, ?)", arguments: [scope.key, mode.rawValue])
-    }
+    try queue.write { try Self.setSortMode(mode, for: scope, $0) }
   }
 }
 
@@ -315,6 +342,10 @@ extension Store {
   static func sortMode(_ scope: ListScope, _ db: Database) throws -> SortMode {
     try String.fetchOne(db, sql: "SELECT mode FROM scopeSort WHERE scope = ?", arguments: [scope.key])
       .flatMap(SortMode.init(rawValue:)) ?? .manual
+  }
+
+  static func setSortMode(_ mode: SortMode, for scope: ListScope, _ db: Database) throws {
+    try db.execute(sql: "INSERT OR REPLACE INTO scopeSort (scope, mode) VALUES (?, ?)", arguments: [scope.key, mode.rawValue])
   }
 
   static func nextPosition(in groupID: Int64, _ db: Database) throws -> Int {

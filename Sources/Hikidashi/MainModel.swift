@@ -22,7 +22,11 @@ final class MainModel {
   }
 
   static let defaultGroupIcon = "folder"
+  /// 一覧の中の欄で直せる長さ。これより長いと、1 文字打つたびに待たせる。
+  static let longestEditableBody = 200_000
   private static let undoLimit = 50
+
+  private enum Undo { case item(Item), group(DeletedGroup) }
 
   // 画面への通知
   var onReload: () -> Void = {}
@@ -44,6 +48,9 @@ final class MainModel {
   /// まだ検知していないコピーを、履歴に載せる。
   var checkClipboard: () -> Void = {}
   var isRecordingPaused: () -> Bool = { false }
+  var onTogglePause: () -> Void = {}
+  /// 欄に見えている文字を、draftName と draftBody に入れる。
+  var readDraft: () -> Void = {}
 
   private(set) var groups: [ItemGroup] = []
   private(set) var rows: [ItemRow] = []
@@ -62,7 +69,10 @@ final class MainModel {
   private let store: Store
   private let writer: ClipboardWriter
   private let pasteboard: NSPasteboard
-  private var undoStack: [Item] = []
+  private var undoStack: [Undo] = []
+  /// 検索の文字を変えるより後に、項目かグループを操作したか。
+  private(set) var undoesItemsFirst = false
+  private var lastFailure: (any Error)?
 
   init(store: Store, writer: ClipboardWriter, pasteboard: NSPasteboard) {
     self.store = store
@@ -124,10 +134,10 @@ final class MainModel {
   // MARK: - 読み直し
 
   func resetForOpening() {
+    guard finishEditing() else { return }
     scope = .all
     query = ""
     focus = .search
-    editing = nil
     status = nil
     selectedID = nil
     reload()
@@ -149,7 +159,7 @@ final class MainModel {
   }
 
   func select(scope: ListScope) {
-    finishEditingBeforeClosing()
+    guard finishEditing() else { return }
     self.scope = scope
     selectedID = nil
     clearStatus()
@@ -163,9 +173,9 @@ final class MainModel {
   }
 
   func setQuery(_ query: String) {
-    guard query != self.query else { return }
-    finishEditingBeforeClosing()
+    guard query != self.query, finishEditing() else { return }
     self.query = query
+    undoesItemsFirst = false
     selectedID = nil
     reload()
   }
@@ -229,17 +239,19 @@ final class MainModel {
     return attempt {
       guard let item = try store.item(id) else { throw StoreError.notFound }
       writer.write(item.body, to: pasteboard)
-      try store.countUse(id)
+      // 回数を保存できなくても、載せた結果は変わらない。
+      try? store.countUse(id)
     }
   }
 
   // MARK: - 項目の編集
 
   private func beginEditing(_ field: Field) {
-    guard let row = selectedRow else { return }
+    guard finishEditing(), let row = selectedRow else { return }
     guard row.isRegistered else { return showError("status.historyReadOnly") }
     attempt {
       guard let item = try store.item(row.id) else { throw StoreError.notFound }
+      guard item.body.utf16.count <= Self.longestEditableBody else { return showError("status.tooLongToEdit") }
       draftName = item.name
       draftBody = item.body
       clearStatus()
@@ -249,6 +261,7 @@ final class MainModel {
   }
 
   private func beginNewItem() {
+    guard finishEditing() else { return }
     query = ""
     if scope == .history { scope = .all }
     reload()
@@ -272,6 +285,11 @@ final class MainModel {
   }
 
   func commitEdit() {
+    readDraft()
+    commitDraft()
+  }
+
+  private func commitDraft() {
     switch editing {
     case .item(let id, _): commitItem(id)
     case .group(let id): commitGroup(id)
@@ -302,18 +320,34 @@ final class MainModel {
     reload()
   }
 
-  /// ほかの操作に移る前に編集を終える。保存できない内容は捨てる。
-  func finishEditingBeforeClosing() {
-    guard editing != nil else { return }
-    commitEdit()
+  /// ほかの操作に移る前に編集を終える。保存に失敗したら、内容を欄に残して false を返す。
+  @discardableResult
+  func finishEditing() -> Bool {
+    guard editing != nil else { return true }
+    readDraft()
+    // 中身だけが空なら、元の中身を残して名前を保存する。
+    if case .item(let id?, _) = editing, draftBody.allSatisfy(\.isWhitespace), let item = try? store.item(id) { draftBody = item.body }
+    lastFailure = nil
+    commitDraft()
+    guard editing != nil else { return true }
+    guard isInvalidInput(lastFailure) else { return false }
     endEditing()
+    return true
+  }
+
+  /// もう一度保存しても通らない入力か。
+  private func isInvalidInput(_ error: (any Error)?) -> Bool {
+    switch error as? StoreError {
+    case .emptyBody, .emptyGroupName, .duplicateGroupName: true
+    default: false
+    }
   }
 
   // MARK: - 削除・移動・元に戻す
 
   private func deleteSelection() {
     guard let index = selectedIndex else { return }
-    let done = attempt { remember(try store.delete(rows[index].id)) }
+    let done = attempt { remember(.item(try store.delete(rows[index].id))) }
     guard done else { return }
     selectNeighbor(of: index)
     show(L10n.text("status.deleted"))
@@ -329,7 +363,7 @@ final class MainModel {
     let done = attempt {
       guard let item = try store.item(rowID) else { throw StoreError.notFound }
       try store.move(rowID, to: groupID, now: .now)
-      remember(item)
+      remember(.item(item))
     }
     guard done else { return }
     let staysVisible = scope == .all && groupID != ItemGroup.unregisteredID
@@ -339,16 +373,33 @@ final class MainModel {
   }
 
   private func undo() {
-    guard let item = undoStack.popLast() else { return show(L10n.text("status.nothingToUndo")) }
-    guard attempt({ try store.restore(item) }) else { return }
-    selectedID = item.id
+    guard let last = undoStack.popLast() else { return show(L10n.text("status.nothingToUndo")) }
+    let done = attempt {
+      switch last {
+      case .item(let item):
+        try store.restore(item)
+        selectedID = item.id
+      case .group(let deleted):
+        try store.restoreGroup(deleted)
+        scope = .group(deleted.group.id)
+        selectedID = nil
+      }
+    }
+    guard done else { return }
     reload()
     show(L10n.text("status.undone"))
   }
 
-  private func remember(_ item: Item) {
-    undoStack.append(item)
+  private func remember(_ operation: Undo) {
+    undoStack.append(operation)
     if undoStack.count > Self.undoLimit { undoStack.removeFirst() }
+    undoesItemsFirst = true
+  }
+
+  /// 控えから戻すと項目の番号が変わるため、前の操作は戻せない。
+  func forgetUndo() {
+    undoStack = []
+    undoesItemsFirst = false
   }
 
   private func selectNeighbor(of index: Int) {
@@ -397,7 +448,7 @@ final class MainModel {
   // MARK: - グループ
 
   private func beginNewGroup() {
-    finishEditingBeforeClosing()
+    guard finishEditing() else { return }
     draftName = ""
     clearStatus()
     editing = .group(nil)
@@ -405,7 +456,7 @@ final class MainModel {
   }
 
   func beginRenamingGroup() {
-    guard let group = selectedGroup else { return }
+    guard finishEditing(), let group = selectedGroup else { return }
     draftName = group.name
     clearStatus()
     editing = .group(group.id)
@@ -427,7 +478,7 @@ final class MainModel {
   }
 
   private func deleteSelectedGroup() {
-    guard let group = selectedGroup, attempt({ try store.deleteGroup(group.id) }) else { return }
+    guard let group = selectedGroup, attempt({ remember(.group(try store.deleteGroup(group.id))) }) else { return }
     select(scope: .group(ItemGroup.ungroupedID))
     show(L10n.text("group.delete.done", group.name))
   }
@@ -471,6 +522,7 @@ final class MainModel {
       try work()
       return true
     } catch {
+      lastFailure = error
       report(error)
       return false
     }

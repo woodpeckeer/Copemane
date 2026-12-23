@@ -135,6 +135,10 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
   }
 
   private func connect() {
+    model.readDraft = { [weak self] in
+      self?.items.readDraft()
+      self?.groupList.readDraft()
+    }
     model.onReload = { [weak self] in self?.refresh() }
     model.onSelectionChange = { [weak self] in self?.selectionDidChange() }
     model.onEditingChange = { [weak self] in self?.editingDidChange() }
@@ -234,6 +238,8 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
   private func editingDidChange() {
     emptyView.refresh()
     refreshFooter()
+    // 名前と検索の欄は取り消しの記録を共有するため、欄を移るたびに消す。
+    view.window?.undoManager?.removeAllActions()
     groupList.syncEditing()
     items.syncEditing()
     if model.editing == nil { moveFirstResponder() }
@@ -250,7 +256,11 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
 
   func moveFirstResponder() {
     switch model.focus {
-    case .search: if searchField.currentEditor() == nil { view.window?.makeFirstResponder(searchField) }
+    case .search:
+      guard searchField.currentEditor() == nil else { return }
+      view.window?.makeFirstResponder(searchField)
+      // 続きを打てるよう、文字を選ばずに末尾へ置く。
+      searchField.currentEditor()?.selectedRange = NSRange(location: (searchField.stringValue as NSString).length, length: 0)
     case .items: items.table.takeFocus()
     case .groups: groupList.table.takeFocus()
     }
@@ -260,7 +270,8 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
   private func searchFieldDidFocus() {
     guard model.editing != nil || model.focus != .search else { return }
     DispatchQueue.main.async { [model] in
-      model.finishEditingBeforeClosing()
+      // 保存できなかったときは、編集の欄に戻る。
+      guard model.finishEditing() else { return model.onEditingChange() }
       model.focus = .search
     }
   }
@@ -283,6 +294,13 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
     refreshFooter()
   }
 
+  /// 一覧の外が押されたら、一覧だけを閉じる。閉じたら true を返す。
+  func closePicker(forClickAt point: NSPoint) -> Bool {
+    guard isPickerOpen, !pickerShadow.frame.contains(view.convert(point, from: nil)) else { return false }
+    closePicker()
+    return true
+  }
+
   func closePicker() {
     guard isPickerOpen else { return }
     picker.isHidden = true
@@ -294,12 +312,13 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
 
   /// 処理したら true を返す。false なら、キーは入力欄に届く。
   func handle(_ event: NSEvent) -> Bool {
-    if isPickerOpen { return picker.handle(event) }
+    if isPickerOpen, !isCloseKey(event) { return picker.handle(event) }
     let context = KeyContext(
       isComposing: (view.window?.firstResponder as? NSTextView)?.hasMarkedText() ?? false,
       isEditing: model.editing != nil,
       queryIsEmpty: model.query.isEmpty,
-      focus: model.focus
+      focus: model.focus,
+      undoesItemsFirst: model.undoesItemsFirst
     )
     switch command(for: event, in: context) {
     case nil:
@@ -320,7 +339,7 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
   }
 
   @objc private func chooseSort() {
-    model.finishEditingBeforeClosing()
+    guard model.finishEditing() else { return }
     model.setSortMode(Self.sortModes[sortButton.indexOfSelectedItem].0)
   }
 

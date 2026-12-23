@@ -9,14 +9,14 @@ final class ItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate {
   private static let textPadding: CGFloat = 7
   static let bodyFont = NSFont.systemFont(ofSize: 12)
 
-  var onChange: (_ name: String, _ body: String) -> Void = { _, _ in }
   var onFocus: (MainModel.Field) -> Void = { _ in }
   var onHeightChange: () -> Void = {}
 
-  private let nameField = FocusReportingField()
-  private let bodyView = FocusReportingTextView(usingTextLayoutManager: true)
+  let nameField = FocusReportingField()
+  let bodyView = FocusReportingTextView(usingTextLayoutManager: true)
   private let scroll = FocusRingScrollView()
   private var height: CGFloat = 0
+  private let bodyUndo = UndoManager()
 
   init() {
     super.init(frame: .zero)
@@ -59,8 +59,11 @@ final class ItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate {
   func load(name: String, body: String) {
     nameField.stringValue = name
     bodyView.string = body
-    bodyView.undoManager?.removeAllActions(withTarget: bodyView)
+    bodyUndo.removeAllActions()
   }
+
+  /// 前に直した項目の取り消しが混ざらないよう、専用のものを使う。
+  func undoManager(for view: NSTextView) -> UndoManager? { bodyUndo }
 
   func focus(_ field: MainModel.Field) {
     switch field {
@@ -83,14 +86,7 @@ final class ItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     updateHeight()
   }
 
-  func controlTextDidChange(_ notification: Notification) { reportChange() }
-
-  func textDidChange(_ notification: Notification) {
-    reportChange()
-    updateHeight()
-  }
-
-  private func reportChange() { onChange(nameField.stringValue, bodyView.string) }
+  func textDidChange(_ notification: Notification) { updateHeight() }
 
   // MARK: - 高さ
 
@@ -153,7 +149,7 @@ private final class FocusRingScrollView: NSScrollView {
   }
 }
 
-private final class FocusReportingField: NSTextField {
+final class FocusReportingField: NSTextField {
   var onFocus: () -> Void = {}
   override func becomeFirstResponder() -> Bool {
     let accepted = super.becomeFirstResponder()
@@ -162,7 +158,7 @@ private final class FocusReportingField: NSTextField {
   }
 }
 
-private final class FocusReportingTextView: NSTextView {
+final class FocusReportingTextView: NSTextView {
   var onFocusChange: (Bool) -> Void = { _ in }
   override func becomeFirstResponder() -> Bool {
     let accepted = super.becomeFirstResponder()

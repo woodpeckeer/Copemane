@@ -108,6 +108,28 @@ import Testing
     #expect(try summary(store) == before)
   }
 
+  @Test func restoringKeepsTheDataBeforeIt() throws {
+    try fill(store)
+    let file = try #require(try backup.runIfNeeded(store: store, now: start))
+    _ = try store.addItem(name: "控えの後", body: "後から足した", to: ItemGroup.ungroupedID)
+    let before = try summary(store)
+    #expect(backup.beforeRestore == nil)
+    try backup.restoreKeepingCurrent(file, into: store)
+    #expect(try summary(store) != before)
+    try backup.restoreKeepingCurrent(#require(backup.beforeRestore), into: store)
+    #expect(try summary(store) == before)
+    #expect(try backup.list().map(\.lastPathComponent) == [file.lastPathComponent])
+  }
+
+  @Test func restoredItemsLeaveHistory() throws {
+    try fill(store)
+    let file = try #require(try backup.runIfNeeded(store: store, now: start))
+    for row in try store.rows(in: .all, query: "") { try store.delete(row.id) }
+    for body in ["1", "履歴だけ"] { _ = try store.addItem(name: "", body: body, to: ItemGroup.unregisteredID) }
+    try backup.restore(file, into: store)
+    #expect(try store.rows(in: .history, query: "").map(\.preview) == ["履歴だけ"])
+  }
+
   @Test func filesAreOwnerOnly() throws {
     try fill(store)
     let file = try #require(try backup.runIfNeeded(store: store, now: start))

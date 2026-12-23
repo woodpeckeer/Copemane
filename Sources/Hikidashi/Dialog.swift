@@ -4,7 +4,7 @@ import HikidashiCore
 /// 知らせと確認の画面。
 @MainActor
 enum Dialog {
-  enum BrokenDataChoice { case restore, showFiles, quit }
+  enum BrokenDataChoice { case restore, startEmpty, showFiles, quit }
 
   static func show(_ title: String, detail: String = "") {
     _ = run(title, detail: detail, buttons: [L10n.text("common.ok")])
@@ -14,11 +14,12 @@ enum Dialog {
     run(title, detail: detail, buttons: [action, cancel]) == 0
   }
 
-  static func askAboutBrokenData(reason: String, canRestore: Bool) -> BrokenDataChoice {
+  static func askAboutBrokenData(reason: String, isMissing: Bool, canRestore: Bool) -> BrokenDataChoice {
     let choices: [(String, BrokenDataChoice)] =
       (canRestore ? [(L10n.text("broken.restore"), .restore)] : [])
+      + (isMissing ? [(L10n.text("broken.startEmpty"), .startEmpty)] : [])
       + [(L10n.text("broken.show"), .showFiles), (L10n.text("menu.quit"), .quit)]
-    let index = run(L10n.text("broken.title"), detail: L10n.text("broken.detail", reason), buttons: choices.map(\.0))
+    let index = run(L10n.text("broken.title"), detail: L10n.text(isMissing ? "broken.missing" : "broken.detail", reason), buttons: choices.map(\.0))
     return choices[index].1
   }
 

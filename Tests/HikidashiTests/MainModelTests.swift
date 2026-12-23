@@ -128,7 +128,7 @@ import Testing
     model.perform(.commitEdit)
     #expect(model.editing != nil)
     #expect(model.status?.isError == true)
-    model.finishEditingBeforeClosing()
+    model.finishEditing()
     #expect(model.editing == nil)
     #expect(try store.item(id)?.body == "一の中身")
   }
@@ -146,7 +146,7 @@ import Testing
     let id = try #require(model.selectedRow).id
     model.perform(.editName)
     model.draftName = "閉じる前に直した"
-    model.finishEditingBeforeClosing()
+    model.finishEditing()
     #expect(try store.item(id)?.name == "閉じる前に直した")
   }
 
@@ -190,7 +190,98 @@ import Testing
     #expect(try store.rows(in: .all, query: "").count == count)
   }
 
+  /// 編集中に別の編集を始めても、書きかけを失わない。
+  @Test func startingAnotherEditSavesTheCurrentOne() throws {
+    let id = try #require(model.selectedRow).id
+    model.perform(.editName)
+    model.draftName = "追加の前に直した"
+    model.perform(.newItem)
+    #expect(try store.item(id)?.name == "追加の前に直した")
+    #expect(model.editing == .item(nil, .name))
+
+    model.draftBody = "続けて追加した中身"
+    model.perform(.newItem)
+    #expect(model.rows.last?.preview == "続けて追加した中身")
+    model.perform(.cancelEdit)
+
+    model.select(scope: .group(mail.id))
+    model.perform(.editName)
+    model.draftName = "改名の前に直した"
+    model.beginRenamingGroup()
+    #expect(try store.item(id)?.name == "改名の前に直した")
+    #expect(model.editing == .group(mail.id))
+  }
+
+  @Test func reopeningSavesTheEdit() throws {
+    let id = try #require(model.selectedRow).id
+    model.perform(.editName)
+    model.draftName = "開き直す前に直した"
+    model.resetForOpening()
+    #expect(try store.item(id)?.name == "開き直す前に直した")
+  }
+
+  @Test func failedSaveKeepsTheEdit() throws {
+    model.perform(.editName)
+    model.draftName = "保存できない"
+    try store.close()
+    #expect(!model.finishEditing())
+    model.select(scope: .history)
+    model.resetForOpening()
+    #expect(model.scope == .all)
+    #expect(model.editing != nil)
+    #expect(model.draftName == "保存できない")
+    #expect(model.status?.isError == true)
+  }
+
+  @Test func leavingWithAnEmptyBodyKeepsTheNewName() throws {
+    let id = try #require(model.selectedRow).id
+    model.perform(.editName)
+    model.draftName = "名前だけ直した"; model.draftBody = ""
+    #expect(model.finishEditing())
+    #expect(try store.item(id)?.name == "名前だけ直した")
+    #expect(try store.item(id)?.body == "一の中身")
+  }
+
+  @Test func veryLongBodyIsNotEditedInTheList() throws {
+    try store.updateBody(#require(model.selectedRow).id, String(repeating: "a", count: MainModel.longestEditableBody + 1))
+    model.perform(.editName)
+    #expect(model.editing == nil)
+    #expect(model.status?.isError == true)
+  }
+
   // MARK: - 削除・移動・元に戻す
+
+  @Test func undoBringsBackADeletedGroup() throws {
+    model.perform(.deleteSelection)
+    model.select(scope: .group(mail.id)); model.setSortMode(.name)
+    model.focus = .groups
+    model.perform(.deleteSelection)
+    #expect(model.groups.isEmpty)
+    model.perform(.undo)
+    #expect(model.groups == [mail])
+    #expect(model.scope == .group(mail.id))
+    #expect(model.sortMode == .name)
+    #expect(try store.rows(in: .group(mail.id), query: "").count == 2)
+    #expect(try store.rows(in: .group(ItemGroup.ungroupedID), query: "").count == 1)
+    model.perform(.undo)
+    #expect(try store.rows(in: .group(mail.id), query: "").count == 3)
+  }
+
+  @Test func undoAfterMovingWhileSearching() {
+    model.setQuery("一")
+    #expect(!model.undoesItemsFirst)
+    model.moveSelection(to: ItemGroup.ungroupedID)
+    #expect(model.undoesItemsFirst)
+    model.setQuery("一の")
+    #expect(!model.undoesItemsFirst)
+  }
+
+  @Test func undoIsForgottenAfterRestoringABackup() {
+    model.perform(.deleteSelection)
+    model.forgetUndo()
+    model.perform(.undo)
+    #expect(names.count == 3)
+  }
 
   @Test func undoRestoresDeletionAndMove() {
     let before = names
@@ -294,7 +385,7 @@ import Testing
     model.perform(.commitEdit)
     #expect(model.editing == .group(nil))
     #expect(model.status?.isError == true)
-    model.finishEditingBeforeClosing()
+    model.finishEditing()
     #expect(model.editing == nil)
     #expect(model.groups.count == 1)
   }

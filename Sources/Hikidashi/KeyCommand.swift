@@ -15,6 +15,8 @@ struct KeyContext {
   var isEditing: Bool
   var queryIsEmpty: Bool
   var focus: Focus
+  /// 検索中の ⌘Z を、検索の文字ではなく項目の操作に当てる。
+  var undoesItemsFirst = false
 }
 
 /// 押されたキーを操作に置き換える。nil なら入力欄に渡す。
@@ -37,8 +39,12 @@ private func editingCommand(_ event: NSEvent, _ modifiers: NSEvent.ModifierFlags
   case (KeyCode.return, .option): .insertNewline
   case (KeyCode.escape, []): .cancelEdit
   case (KeyCode.tab, []), (KeyCode.tab, .shift): .switchEditField
-  default: nil
+  default: isCloseKey(event) ? .close : nil
   }
+}
+
+func isCloseKey(_ event: NSEvent) -> Bool {
+  event.modifierFlags.intersection([.command, .option, .shift, .control]) == .command && event.charactersIgnoringModifiers?.lowercased() == "w"
 }
 
 private func specialKeyCommand(_ event: NSEvent, _ modifiers: NSEvent.ModifierFlags, _ context: KeyContext) -> Command? {
@@ -67,7 +73,7 @@ private func specialKeyCommand(_ event: NSEvent, _ modifiers: NSEvent.ModifierFl
 private func letterCommand(_ event: NSEvent, _ modifiers: NSEvent.ModifierFlags, _ context: KeyContext) -> Command? {
   let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
   switch (key, modifiers) {
-  case ("z", .command): return context.focus == .search && !context.queryIsEmpty ? nil : .undo
+  case ("z", .command): return context.focus == .search && !context.queryIsEmpty && !context.undoesItemsFirst ? nil : .undo
   case ("c", .command): return .copyKeepingOpen
   case ("e", .command): return .editName
   case ("g", .command): return .pickGroup

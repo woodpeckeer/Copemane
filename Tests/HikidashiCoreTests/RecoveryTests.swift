@@ -63,6 +63,14 @@ import Testing
     #expect(try Data(contentsOf: URL(filePath: path)).range(of: Data(secret.utf8)) == nil)
   }
 
+  @Test func missingOrEmptyFileIsNoticed() throws {
+    #expect(Store.isDataMissing(at: path))
+    try Data().write(to: URL(filePath: path))
+    #expect(Store.isDataMissing(at: path))
+    _ = try Store(path: path)
+    #expect(!Store.isDataMissing(at: path))
+  }
+
   @Test func existingFolderBecomesOwnerOnly() throws {
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
     _ = try Store(path: path)
