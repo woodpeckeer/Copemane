@@ -149,6 +149,10 @@ import Testing
     #expect(framed() == [])
     model.perform(.cursorNext)
     #expect(framed() == [1])
+    let shown = try #require(table.rowView(atRow: 2, makeIfNecessary: false))
+    model.perform(.cursorNext)
+    #expect(framed() == [2])
+    #expect(table.rowView(atRow: 2, makeIfNecessary: false) === shown)
     #expect(table.selectedRowIndexes == [0])
   }
 
