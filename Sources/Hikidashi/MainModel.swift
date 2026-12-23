@@ -96,7 +96,7 @@ final class MainModel {
 
   // MARK: - 画面が読む値
 
-  /// グループの見出しを上に出す行か
+  /// グループの見出しを上に出す行かどうか。
   func startsSection(at index: Int) -> Bool {
     scope == .all && !groups.isEmpty && (index == 0 || rows[index - 1].groupID != rows[index].groupID)
   }

@@ -230,7 +230,7 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
   // MARK: - クリック
 
   @objc private func clickRow() {
-    // 選択を変えるだけのクリックでは、編集に入らない。
+    // 選択を変えるクリックの除外
     guard let event = NSApp.currentEvent, event.modifierFlags.isDisjoint(with: [.command, .shift]) else { return }
     if table.hadMultipleSelection, let item = itemRow(at: table.clickedRow) { return model.select(rowID: item.id) }
     handleClick(row: table.clickedRow, at: table.convert(event.locationInWindow, from: nil))

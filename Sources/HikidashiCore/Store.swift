@@ -301,7 +301,7 @@ extension Store {
     if current == nil {
       try Self.insert(item, groupID: groupID, position: position, db)
     } else {
-      // 登録したときに自動で付いた名前だけを外す。
+      // 自動で付いた名前の取り外し
       if item.name.isEmpty, groupID == ItemGroup.unregisteredID, current?.name == name(for: item.body) {
         try setName("", of: item, db)
       }

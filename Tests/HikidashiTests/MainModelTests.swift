@@ -372,7 +372,7 @@ import Testing
     #expect(names == before)
   }
 
-  // MARK: - 複数を選ぶ
+  // MARK: - 複数の選択
 
   private var selected: [String] { model.selectedRows.map(\.name) }
 
