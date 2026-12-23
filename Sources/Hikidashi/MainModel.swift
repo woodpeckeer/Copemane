@@ -203,9 +203,12 @@ final class MainModel {
 
   func select(rowIDs: Set<Int64>, cursor: Int64) {
     guard rowIDs != selectedIDs || cursor != cursorID else { return }
-    let anchor = anchorID.flatMap { rowIDs.contains($0) ? $0 : nil }
-    setSelection(rowIDs, cursor: cursor)
-    anchorID = anchor ?? cursor
+    let anchor = rows.firstIndex { $0.id == anchorID }, end = rows.firstIndex { $0.id == cursor }
+    let range = if let anchor, let end { Set(rows[min(anchor, end)...max(anchor, end)].map(\.id)) } else { Set<Int64>() }
+    let start = range == rowIDs ? anchorID : cursor
+    setSelection(rowIDs, cursor: rowIDs.contains(cursor) ? cursor : rows.first { rowIDs.contains($0.id) }?.id)
+    cursorID = cursor
+    anchorID = start
     selectionDidGrow()
   }
 
@@ -283,20 +286,14 @@ final class MainModel {
   private func moveCursorOnly(by offset: Int) {
     guard let index = cursorIndex, rows.indices.contains(index + offset) else { return }
     cursorID = rows[index + offset].id
+    anchorID = cursorID
     focus = .items
     onSelectionChange()
   }
 
   private func toggleSelection() {
     guard let cursorID, selectedIDs != [cursorID] else { return }
-    if selectedIDs.contains(cursorID) {
-      let rest = selectedIDs.subtracting([cursorID])
-      setSelection(rest, cursor: rows.first { rest.contains($0.id) }?.id)
-      self.cursorID = cursorID
-    } else {
-      setSelection(selectedIDs, cursor: cursorID)
-    }
-    selectionDidGrow()
+    select(rowIDs: selectedIDs.symmetricDifference([cursorID]), cursor: cursorID)
   }
 
   private func extendSelection(by offset: Int) {

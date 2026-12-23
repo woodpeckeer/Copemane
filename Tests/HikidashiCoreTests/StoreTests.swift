@@ -242,6 +242,22 @@ private let ungrouped = ItemGroup.ungroupedID
     #expect(try store.item(item.id)?.name == "")
   }
 
+  @Test func unregisteringRemovesOnlyTheAutomaticName() throws {
+    let ids = try ["コピー", "別のコピー"].map { try store.addItem(name: "", body: $0, to: unregistered).id }
+    try store.move(ids, to: ungrouped, now: .now)
+    try store.updateName(ids[1], "付けた名前")
+    let before = try store.move(ids, to: unregistered, now: .now)
+    #expect(try ids.map { try store.item($0)?.name } == ["", "付けた名前"])
+    try store.restore(before)
+    #expect(try ids.map { try store.item($0)?.name } == ["コピー", "付けた名前"])
+  }
+
+  @Test func editingTheBodyKeepsTheAutomaticName() throws {
+    let id = try store.addItem(name: "", body: "前の値", to: ungrouped).id
+    try store.updateItem(id, name: "前の値", body: "新しい値")
+    #expect(try store.item(id)?.name == "前の値")
+  }
+
   @Test func undoingARegistrationKeepsATypedName() throws {
     let item = try store.addItem(name: "", body: "コピー", to: unregistered)
     let before = try store.move([item.id], to: ungrouped, now: .now)

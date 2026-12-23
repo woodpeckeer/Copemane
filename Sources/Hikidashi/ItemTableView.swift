@@ -224,8 +224,10 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
   }
 
   func tableViewSelectionDidChange(_ notification: Notification) {
-    guard !isSyncing, let cursor = itemRow(at: table.selectedRow) else { return }
-    model.select(rowIDs: Set(table.selectedRowIndexes.compactMap { itemRow(at: $0)?.id }), cursor: cursor.id)
+    guard !isSyncing, let last = itemRow(at: table.selectedRow)?.id else { return }
+    let selected = Set(table.selectedRowIndexes.compactMap { itemRow(at: $0)?.id })
+    let changed = selected.symmetricDifference(model.selectedIDs)
+    model.select(rowIDs: selected, cursor: changed.count == 1 ? changed.first ?? last : last)
   }
 
   // MARK: - クリック

@@ -401,6 +401,48 @@ import Testing
     #expect(selected == ["三"])
   }
 
+  @Test func extendingStartsAtTheCursor() {
+    model.perform(.cursorNext); model.perform(.cursorNext)
+    model.perform(.extendNext)
+    #expect(selected == ["三", "分類なし"])
+  }
+
+  @Test func extendingAfterDeselectingStartsAtTheCursor() {
+    model.perform(.cursorNext); model.perform(.cursorNext); model.perform(.cursorNext)
+    model.perform(.toggleSelection)
+    #expect(selected == ["一", "分類なし"])
+    model.perform(.cursorPrevious); model.perform(.cursorPrevious); model.perform(.cursorPrevious)
+    model.perform(.toggleSelection)
+    #expect(selected == ["分類なし"])
+    model.perform(.extendNext)
+    #expect(selected == ["一", "二"])
+  }
+
+  @Test func operationsUseTheSelectionInsteadOfTheCursor() throws {
+    model.perform(.cursorNext)
+    model.perform(.copyKeepingOpen)
+    #expect(copied == "一の中身")
+    model.moveSelection(to: ItemGroup.ungroupedID)
+    #expect(names == ["二", "三", "分類なし", "一"])
+    model.perform(.cursorPrevious)
+    model.perform(.deleteSelection)
+    #expect(names == ["二", "三", "分類なし"])
+  }
+
+  @Test func aNumberCopiesOnlyThatRow() {
+    model.perform(.selectAll)
+    model.perform(.useNth(2))
+    #expect(copied == "二の中身")
+    #expect(selected == ["二"])
+  }
+
+  @Test func searchAfterReopeningStaysInTheLastGroup() {
+    model.select(scope: .group(mail.id))
+    model.resetForOpening()
+    model.setQuery("中身")
+    #expect(names == ["一", "二", "三"])
+  }
+
   @Test func severalItemsMoveAndComeBackWithOneUndo() {
     let before = names
     model.perform(.extendNext)
