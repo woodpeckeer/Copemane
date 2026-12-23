@@ -1,0 +1,67 @@
+import AppKit
+import HikidashiCore
+import os
+
+/// コピーを検知して、履歴に載せる。
+@MainActor
+final class ClipboardMonitor {
+  private static let interval: TimeInterval = 0.5
+  private static let log = Logger(subsystem: "io.github.woodpeckeer.Hikidashi", category: "clipboard")
+
+  var onChange: (() -> Void)?
+
+  private let pasteboard: NSPasteboard
+  private let recorder: HistoryRecorder
+  private let rules: () -> RecordingRules
+  private let frontmostApp: () -> String?
+  private var lastChangeCount: Int
+  private var timer: Timer?
+
+  init(pasteboard: NSPasteboard, recorder: HistoryRecorder, rules: @escaping () -> RecordingRules, frontmostApp: @escaping () -> String?) {
+    self.pasteboard = pasteboard
+    self.recorder = recorder
+    self.rules = rules
+    self.frontmostApp = frontmostApp
+    lastChangeCount = pasteboard.changeCount
+  }
+
+  /// 確認を出さずに読めるか。まだ決まっていないときは、一度読むと macOS が確認を出す。
+  var canRead: Bool {
+    pasteboard.accessBehavior == .alwaysAllow || pasteboard.accessBehavior == .default
+  }
+
+  func start() {
+    let timer = Timer(timeInterval: Self.interval, repeats: true) { [weak self] _ in
+      MainActor.assumeIsolated { self?.check() }
+    }
+    timer.tolerance = Self.interval / 5
+    RunLoop.main.add(timer, forMode: .common)
+    self.timer = timer
+  }
+
+  func stop() {
+    timer?.invalidate()
+    timer = nil
+  }
+
+  func check() {
+    guard pasteboard.changeCount != lastChangeCount else { return }
+    lastChangeCount = pasteboard.changeCount
+    guard canRead else { return }
+
+    // 種類だけで断れるものは、中身を読まない。
+    let types = Set((pasteboard.types ?? []).map(\.rawValue))
+    let source = frontmostApp()
+    guard !types.contains(ClipboardWriter.ownType.rawValue),
+      recorder.shouldRead(types: types, sourceBundleID: source, rules: rules()),
+      let text = pasteboard.string(forType: .string)
+    else { return }
+
+    do {
+      let copied = CopiedText(text: text, types: types, sourceBundleID: source)
+      if try recorder.record(copied, rules: rules(), now: .now) != .skipped { onChange?() }
+    } catch {
+      Self.log.error("履歴を保存できない: \(String(describing: type(of: error)), privacy: .public)")
+    }
+  }
+}
