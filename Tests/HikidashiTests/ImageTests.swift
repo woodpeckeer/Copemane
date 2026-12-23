@@ -70,6 +70,19 @@ import Testing
     #expect(try history.isEmpty)
   }
 
+  @Test(arguments: [RecordingRules(ignoredApps: ["com.example.secret"]), .init(recordsUniversalClipboard: false), .init(isPaused: true)])
+  func excludedImageIsNotRecorded(_ rules: RecordingRules) throws {
+    let monitor = ClipboardMonitor(
+      pasteboard: pasteboard, recorder: HistoryRecorder(store: store), rules: { rules }, frontmostApp: { "com.example.secret" })
+    pasteboard.clearContents()
+    let item = NSPasteboardItem()
+    item.setData(image(), forType: .png)
+    item.setData(Data(), forType: .init("com.apple.is-remote-clipboard"))
+    pasteboard.writeObjects([item])
+    monitor.check()
+    #expect(try history.isEmpty)
+  }
+
   @Test func brokenImageIsNotRecorded() throws {
     copy([.png: Data("画像ではない".utf8)])
     #expect(try history.isEmpty)

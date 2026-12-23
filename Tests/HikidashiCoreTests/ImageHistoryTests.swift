@@ -80,6 +80,12 @@ import Testing
     #expect(try historySizes == [30, 40])
   }
 
+  @Test func differentImagesOfTheSameSizeAreBothKept() throws {
+    try record(TestImage.content(width: 30, red: 0.8), at: 1)
+    try record(TestImage.content(width: 30, red: 0.4), at: 2)
+    #expect(try historySizes == [30, 30])
+  }
+
   @Test func registeredImageIsNotRecordedAgain() throws {
     let image = TestImage.content(width: 30)
     try store.addImage(image, name: "図", to: ItemGroup.ungroupedID)
@@ -137,6 +143,14 @@ import Testing
     try store.addImage(TestImage.content(width: 30), name: "構成図", to: ItemGroup.ungroupedID)
     try store.addItem(name: "別", body: "文字", to: ItemGroup.ungroupedID)
     #expect(try store.rows(in: .all, query: query).map(\.name) == ["構成図"])
+  }
+
+  @Test func imagesAreSortedByNameWithText() throws {
+    try store.addItem(name: "C", body: "文字", to: ItemGroup.ungroupedID)
+    try store.addImage(TestImage.content(width: 30), name: "B", to: ItemGroup.ungroupedID)
+    try store.addItem(name: "A", body: "文字", to: ItemGroup.ungroupedID)
+    try store.setSortMode(.name, for: .group(ItemGroup.ungroupedID))
+    #expect(try store.rows(in: .group(ItemGroup.ungroupedID), query: "").map(\.name) == ["A", "B", "C"])
   }
 
   // MARK: - 元に戻す

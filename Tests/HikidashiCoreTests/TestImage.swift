@@ -5,11 +5,11 @@ import ImageIO
 
 /// 試験用の画像を作る。
 enum TestImage {
-  static func data(width: Int, height: Int, type: String = "public.png", dpi: Double = 72) -> Data {
+  static func data(width: Int, height: Int, type: String = "public.png", dpi: Double = 72, red: CGFloat = 0.8) -> Data {
     let context = CGContext(
       data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-    context.setFillColor(CGColor(red: 0.8, green: 0.2, blue: 0.1, alpha: 1))
+    context.setFillColor(CGColor(red: red, green: 0.2, blue: 0.1, alpha: 1))
     context.fill(CGRect(x: 0, y: 0, width: width / 2, height: height))
     let data = NSMutableData()
     let destination = CGImageDestinationCreateWithData(data, type as CFString, 1, nil)!
@@ -19,5 +19,7 @@ enum TestImage {
     return data as Data
   }
 
-  static func content(width: Int, height: Int = 20) -> ImageContent { ImageContent(data(width: width, height: height))! }
+  static func content(width: Int, height: Int = 20, red: CGFloat = 0.8) -> ImageContent {
+    ImageContent(data(width: width, height: height, red: red))!
+  }
 }
