@@ -315,7 +315,7 @@ final class MainModel {
     let index = firstVisibleRow() + number - 1
     guard rows.indices.contains(index) else { return }
     select(rowID: rows[index].id)
-    perform(.use(plainText: false))
+    perform(.use)
   }
 
   private func copySelection() -> Bool {
@@ -627,7 +627,7 @@ final class MainModel {
     case .emptyGroupName: showError("status.groupNameEmpty")
     case .duplicateGroupName: showError("status.groupNameTaken")
     case .unregisteredItem: showError("status.historyReadOnly")
-    case .fixedGroup, .notFound, nil: showError("status.saveFailed")
+    case .fixedGroup, .notFound, nil: showError(editing == nil ? "status.failed" : "status.saveFailed")
     }
   }
 }

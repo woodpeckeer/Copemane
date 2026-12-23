@@ -50,7 +50,7 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
     table.target = self
     table.action = #selector(clickRow)
     table.registerForDraggedTypes([Self.dragType])
-    table.setAccessibilityLabel(L10n.text("item.body.placeholder"))
+    table.setAccessibilityLabel(L10n.text("item.list"))
     table.menuEntries = { [weak self] row in self?.menuEntries(row) ?? [] }
 
     editor.onFocus = { [weak model] in model?.editingFieldDidFocus($0) }
@@ -254,7 +254,7 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
   private func use(_ id: Int64) {
     guard model.finishEditing() else { return }
     model.select(rowID: id)
-    model.perform(.use(plainText: false))
+    model.perform(.use)
   }
 
   private func menuEntries(_ row: Int) -> [PickerEntry] {

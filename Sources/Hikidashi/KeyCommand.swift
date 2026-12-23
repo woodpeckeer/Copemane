@@ -3,7 +3,7 @@ import AppKit
 enum Command: Equatable {
   case selectNext, selectPrevious, extendNext, extendPrevious, selectAll, collapseSelection
   case cursorNext, cursorPrevious, toggleSelection, previousScope, nextScope
-  case use(plainText: Bool), useNth(Int), copyKeepingOpen
+  case use, useNth(Int), copyKeepingOpen
   case editName, editBody, newItem, deleteSelection, undo, moveUp, moveDown
   case commitEdit, cancelEdit, switchEditField, insertNewline
   case newGroup, pickGroup, showActions, cycleSort, openSettings, focusNext, focusPrevious, removeLatestHistory, close, quit
@@ -72,8 +72,8 @@ private func specialKeyCommand(_ event: NSEvent, _ modifiers: NSEvent.ModifierFl
   case (KeyCode.up, [.option, .command]): return .moveUp
   case (KeyCode.left, []): return isEditingQuery ? nil : .previousScope
   case (KeyCode.right, []): return isEditingQuery ? nil : .nextScope
-  case (KeyCode.return, []), (KeyCode.enter, []): return isInGroups ? .editName : .use(plainText: false)
-  case (KeyCode.return, .shift), (KeyCode.enter, .shift): return .use(plainText: true)
+  case (KeyCode.return, []), (KeyCode.enter, []): return isInGroups ? .editName : .use
+  case (KeyCode.return, .shift), (KeyCode.enter, .shift): return .use
   case (KeyCode.delete, .command): return isEditingQuery ? nil : .deleteSelection
   case (KeyCode.delete, [.option, .command]): return .removeLatestHistory
   case (KeyCode.tab, []): return .focusNext

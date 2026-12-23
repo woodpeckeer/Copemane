@@ -91,8 +91,7 @@ extension MainModel {
     var entries: [PickerEntry] = []
     if let row = selectedRow {
       entries += [
-        action("item.use", "⏎", .use(plainText: false)),
-        action("action.usePlain", "⇧⏎", .use(plainText: true)),
+        action("item.use", "⏎", .use),
         action("action.copyKeepOpen", "⌘C", .copyKeepingOpen),
       ]
       if row.isRegistered, !hasMultipleSelection {
@@ -104,28 +103,19 @@ extension MainModel {
       }
       entries.append(action("action.delete", "⌘⌫", .deleteSelection))
     }
-    if rows.count > 1 {
-      entries += [action("action.selectAll", "⌘A", .selectAll), action("action.toggleSelection", "⌥⏎", .toggleSelection)]
-    }
-    entries += [action("action.newItem", "⌘N", .newItem), action("action.newGroup", "⇧⌘N", .newGroup)]
-    if scope != .history { entries.append(action("action.cycleSort", "⇧⌘S", .cycleSort)) }
-    entries += [
-      action("action.removeLatest", "⌥⌘⌫", .removeLatestHistory),
-      PickerEntry(title: L10n.text(isRecordingPaused() ? "action.resume" : "menu.pause")) { [weak self] in self?.onTogglePause() },
-      action("action.settings", "⌘,", .openSettings),
-      PickerEntry(title: L10n.text("settings.import")) { [weak self] in self?.onImport() },
-    ]
-    if !canReadClipboard() {
-      entries.append(PickerEntry(title: L10n.text("history.openSettings")) { [weak self] in self?.onOpenPrivacySettings() })
-    }
-    return entries
+    return entries + recordingActions()
+  }
+
+  /// 選んだ項目に関わらず使う操作のうち、キーも画面のボタンも無いもの。
+  private func recordingActions() -> [PickerEntry] {
+    let pause = PickerEntry(title: L10n.text(isRecordingPaused() ? "action.resume" : "menu.pause")) { [weak self] in self?.onTogglePause() }
+    let settings = PickerEntry(title: L10n.text("history.openSettings")) { [weak self] in self?.onOpenPrivacySettings() }
+    return canReadClipboard() ? [pause] : [pause, settings]
   }
 
   private func groupActions() -> [PickerEntry] {
-    let newGroup = action("action.newGroup", "⇧⌘N", .newGroup)
-    guard let group = selectedGroup else { return [newGroup] }
+    guard let group = selectedGroup else { return recordingActions() }
     return [
-      action("action.renameGroup", "⏎", .editName),
       PickerEntry(title: L10n.text("action.groupIcon")) { [weak self] in
         guard let self else { return }
         onShowPicker(iconEntries(for: group), nil)
@@ -133,7 +123,6 @@ extension MainModel {
       action("action.moveUp", "⌥⌘↑", .moveUp),
       action("action.moveDown", "⌥⌘↓", .moveDown),
       action("action.deleteGroup", "⌘⌫", .deleteSelection),
-      newGroup,
     ]
   }
 }

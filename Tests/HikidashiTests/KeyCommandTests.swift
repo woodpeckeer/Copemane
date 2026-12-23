@@ -21,8 +21,8 @@ private func press(_ characters: String, _ code: UInt16 = 0, _ flags: NSEvent.Mo
     let table: [(NSEvent, Command)] = [
       (press("", Key.down), .selectNext), (press("", Key.up), .selectPrevious),
       (press("", Key.left), .previousScope), (press("", Key.right), .nextScope),
-      (press("\r", Key.return), .use(plainText: false)), (press("\u{3}", Key.enter), .use(plainText: false)),
-      (press("\r", Key.return, .shift), .use(plainText: true)),
+      (press("\r", Key.return), .use), (press("\u{3}", Key.enter), .use),
+      (press("\r", Key.return, .shift), .use),
       (press("c", 8, .command), .copyKeepingOpen), (press("e", 14, .command), .editName),
       (press("g", 5, .command), .pickGroup), (press("n", 45, .command), .newItem),
       (press("\u{7f}", Key.delete, .command), .deleteSelection), (press("z", 6, .command), .undo),

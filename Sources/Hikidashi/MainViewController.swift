@@ -69,7 +69,11 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
     addButton.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
     addButton.imagePosition = .imageLeading
     addButton.controlSize = .small
-    addButton.toolTip = L10n.text("action.newItem") + " ⌘N"
+    let addTitle = NSMutableAttributedString(string: addButton.title)
+    addTitle.append(NSAttributedString(string: " ⌘N", attributes: [.foregroundColor: NSColor.secondaryLabelColor]))
+    addButton.attributedTitle = addTitle
+    addButton.setAccessibilityLabel(L10n.text("action.newItem"))
+    addButton.toolTip = L10n.text("action.newItem")
     let footer = NSStackView(views: [statusIcon, statusLabel, NSView(), noticeIcon, noticeLabel, addButton])
 
     let lines = [NSBox(), NSBox()]
