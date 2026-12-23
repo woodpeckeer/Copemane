@@ -146,7 +146,11 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
     model.onReload = { [weak self] in self?.refresh() }
     model.onSelectionChange = { [weak self] in self?.selectionDidChange() }
     model.onEditingChange = { [weak self] in self?.editingDidChange() }
-    model.onStatusChange = { [weak self] in self?.refreshFooter() }
+    model.onStatusChange = { [weak self] in
+      guard let self else { return }
+      refreshFooter()
+      if let status = model.status { announce(status.text) }
+    }
     model.onFocusChange = { [weak self] in self?.focusDidChange() }
     model.onShowPicker = { [weak self] in self?.openPicker($0, placeholder: $1) }
     model.firstVisibleRow = { [weak items] in items?.firstVisibleItem ?? 0 }
@@ -184,7 +188,6 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
     statusLabel.textColor = isError ? .systemRed : .secondaryLabelColor
     if let status {
       statusLabel.stringValue = status.text
-      announce(status.text)
     } else {
       statusLabel.attributedStringValue = Self.styled(hint)
     }
@@ -243,7 +246,9 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
     announce(parts.joined(separator: ", "))
   }
 
-  private func announce(_ text: String) {
+  lazy var announce: (String) -> Void = { [weak self] in self?.postAnnouncement($0) }
+
+  private func postAnnouncement(_ text: String) {
     guard let window = view.window, window.isKeyWindow else { return }
     NSAccessibility.post(
       element: window, notification: .announcementRequested,
