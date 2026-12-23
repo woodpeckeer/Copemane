@@ -16,7 +16,9 @@ public struct Item: Identifiable, Equatable, Sendable {
   public let id: Int64
   public var groupID: Int64
   public var name: String
+  /// 画像の項目では空
   public var body: String
+  public var image: ItemImage?
   public var position: Int
   public var useCount: Int
   public var copiedAt: Date
@@ -38,18 +40,21 @@ public struct ItemRow: Identifiable, Equatable, Sendable {
   public let name: String
   public let preview: String
   public let lineCount: Int
+  public let image: ItemImage?
   public let position: Int
   public let useCount: Int
   public let copiedAt: Date
 
   public init(
-    id: Int64, groupID: Int64, name: String, preview: String, lineCount: Int, position: Int, useCount: Int, copiedAt: Date
+    id: Int64, groupID: Int64, name: String, preview: String, lineCount: Int, image: ItemImage? = nil, position: Int, useCount: Int,
+    copiedAt: Date
   ) {
     self.id = id
     self.groupID = groupID
     self.name = name
     self.preview = preview
     self.lineCount = lineCount
+    self.image = image
     self.position = position
     self.useCount = useCount
     self.copiedAt = copiedAt

@@ -55,7 +55,7 @@ public struct MaccyImporter: Sendable {
           report.unsupported.append(pin.title)
           continue
         }
-        let same = try Store.items(withSameBodyAs: body, db)
+        let same = try Store.items(withHash: Store.hash(Data(body.utf8)), db)
         if same.contains(where: { $0.groupID != ItemGroup.unregisteredID }) {
           report.alreadyExists += 1
           continue

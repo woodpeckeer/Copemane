@@ -1,0 +1,180 @@
+import Foundation
+import GRDB
+import ImageIO
+import Testing
+@testable import HikidashiCore
+
+@Suite struct ImageHistoryTests {
+  let store: Store
+  let recorder: HistoryRecorder
+
+  init() throws {
+    store = try Store.inMemory()
+    recorder = HistoryRecorder(store: store)
+  }
+
+  private func time(_ seconds: Double) -> Date { Date(timeIntervalSince1970: seconds) }
+
+  @discardableResult
+  private func record(_ image: ImageContent, at seconds: Double = 0, rules: RecordingRules = .init()) throws -> RecordResult {
+    try recorder.record(image, rules: rules, now: time(seconds))
+  }
+
+  private var historySizes: [Int?] {
+    get throws { try store.rows(in: .history, query: "").map { $0.image?.width } }
+  }
+
+  // MARK: - 読み込み
+
+  @Test func pngIsKeptAsIs() throws {
+    let png = TestImage.data(width: 30, height: 20)
+    let image = try #require(ImageContent(png))
+    #expect(image.png == png)
+    #expect(image.width == 30)
+    #expect(image.height == 20)
+  }
+
+  @Test func tiffIsConvertedToPNG() throws {
+    let image = try #require(ImageContent(TestImage.data(width: 30, height: 20, type: "public.tiff", dpi: 144)))
+    #expect(image.png.starts(with: [0x89, 0x50, 0x4E, 0x47]))
+    #expect(image.width == 30)
+    // 貼ったときの大きさが変わらないよう、解像度も残す。
+    let source = try #require(CGImageSourceCreateWithData(image.png as CFData, nil))
+    let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+    #expect((properties?[kCGImagePropertyDPIWidth] as? Double)?.rounded() == 144)
+  }
+
+  @Test func thumbnailIsSmallerThanTheImage() throws {
+    let image = try #require(ImageContent(TestImage.data(width: 1000, height: 500)))
+    let small = try #require(ImageContent(image.thumbnail))
+    #expect(small.width == ImageContent.thumbnailLength)
+    #expect(small.height == ImageContent.thumbnailLength / 2)
+  }
+
+  @Test(arguments: [Data(), Data("画像ではない".utf8), TestImage.data(width: 30, height: 20).prefix(20)])
+  func brokenDataIsNotAnImage(_ data: Data) { #expect(ImageContent(data) == nil) }
+
+  @Test func tooLargeImageIsRejected() {
+    let png = TestImage.data(width: 30, height: 20)
+    #expect(ImageContent(png, maxByteCount: png.count) != nil)
+    #expect(ImageContent(png, maxByteCount: png.count - 1) == nil)
+    #expect(ImageContent.maxByteCount == 10_000_000)
+  }
+
+  // MARK: - 記録
+
+  @Test func imageIsRecorded() throws {
+    let image = TestImage.content(width: 30)
+    #expect(try record(image) != .skipped)
+    let row = try #require(try store.rows(in: .history, query: "").first)
+    #expect(row.image == ItemImage(width: 30, height: 20, byteCount: image.png.count))
+    #expect(row.name.isEmpty)
+    #expect(try store.imageData(row.id) == image.png)
+    #expect(try store.thumbnail(row.id) == image.thumbnail)
+  }
+
+  @Test func sameImageMovesToTop() throws {
+    try record(TestImage.content(width: 30), at: 1)
+    try record(TestImage.content(width: 40), at: 2)
+    try record(TestImage.content(width: 30), at: 3)
+    #expect(try historySizes == [30, 40])
+  }
+
+  @Test func registeredImageIsNotRecordedAgain() throws {
+    let image = TestImage.content(width: 30)
+    try store.addImage(image, name: "図", to: ItemGroup.ungroupedID)
+    #expect(try record(image) == .skipped)
+  }
+
+  @Test func pausedRecordingSkipsImages() throws {
+    #expect(try record(TestImage.content(width: 30), rules: .init(isPaused: true)) == .skipped)
+  }
+
+  @Test func oldImagesAreRemovedOverTheTotal() throws {
+    let images = [30, 40, 50].map { TestImage.content(width: $0) }
+    let registered = TestImage.content(width: 60)
+    try store.addImage(registered, name: "図", to: ItemGroup.ungroupedID)
+    _ = try recorder.record(CopiedText(text: "文字", types: [], sourceBundleID: nil), rules: .init(), now: time(0))
+    let limit = images[1].png.count + images[2].png.count
+    for (index, image) in images.enumerated() { try record(image, at: Double(index + 1), rules: .init(imageBytes: limit)) }
+    #expect(try historySizes == [50, 40, nil])
+    #expect(try store.rows(in: .all, query: "").count == 1)
+    try recorder.trimImages(to: limit - 1)
+    #expect(try historySizes == [50, nil])
+  }
+
+  @Test func countLimitAlsoRemovesTheImageData() throws {
+    try record(TestImage.content(width: 30), at: 1, rules: .init(limit: 1))
+    try record(TestImage.content(width: 40), at: 2, rules: .init(limit: 1))
+    #expect(try historySizes == [40])
+    #expect(try store.queue.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM itemImage") } == 1)
+  }
+
+  // MARK: - 登録と名前
+
+  @Test func registeringNamesTheImageByItsSize() throws {
+    try record(TestImage.content(width: 30))
+    let id = try #require(try store.rows(in: .history, query: "").first?.id)
+    let before = try store.move([id], to: ItemGroup.ungroupedID, now: time(1))
+    #expect(try store.item(id)?.name == "30 × 20")
+    try store.restore(before)
+    #expect(try store.item(id)?.name == "")
+    #expect(try store.imageData(id) != nil)
+  }
+
+  @Test func renamingKeepsTheImage() throws {
+    let image = TestImage.content(width: 30)
+    let id = try store.addImage(image, name: "図", to: ItemGroup.ungroupedID).id
+    try store.updateItem(id, name: "構成図", body: "")
+    #expect(try store.item(id)?.name == "構成図")
+    try store.updateItem(id, name: " ", body: "")
+    #expect(try store.item(id)?.name == "30 × 20")
+    #expect(try store.imageData(id) == image.png)
+  }
+
+  @Test(arguments: ["構成", "画像", "IMAGE", "30x20", "30 × 20"])
+  func imageIsFound(by query: String) throws {
+    try store.addImage(TestImage.content(width: 30), name: "構成図", to: ItemGroup.ungroupedID)
+    try store.addItem(name: "別", body: "文字", to: ItemGroup.ungroupedID)
+    #expect(try store.rows(in: .all, query: query).map(\.name) == ["構成図"])
+  }
+
+  // MARK: - 元に戻す
+
+  @Test func deletedImageIsRestoredWithItsData() throws {
+    let image = TestImage.content(width: 30)
+    let id = try store.addImage(image, name: "図", to: ItemGroup.ungroupedID).id
+    let deleted = try store.delete([id])
+    #expect(try store.imageData(id) == nil)
+    try store.restore(deleted)
+    #expect(try store.imageData(id) == image.png)
+    #expect(try store.thumbnail(id) == image.thumbnail)
+  }
+
+  @Test func imageTrimmedAfterUnregisteringIsRestored() throws {
+    let image = TestImage.content(width: 30)
+    let id = try store.addImage(image, name: "図", to: ItemGroup.ungroupedID).id
+    let before = try store.move([id], to: ItemGroup.unregisteredID, now: time(1))
+    try recorder.trimImages(to: 0)
+    try store.restore(before)
+    #expect(try store.item(id)?.groupID == ItemGroup.ungroupedID)
+    #expect(try store.imageData(id) == image.png)
+  }
+
+  // MARK: - 前の版のデータ
+
+  @Test func dataFromBeforeImagesIsKept() throws {
+    let queue = try DatabaseQueue()
+    try Store.migrator.migrate(queue, upTo: "最初の形")
+    try queue.write {
+      try $0.execute(sql: """
+        INSERT INTO item (groupID, name, position, useCount, copiedAt, lineCount, bodyHash, preview, searchText, body)
+        VALUES (1, '', 0, 0, 0, 1, x'00', '前の中身', '前の中身', '前の中身')
+        """)
+    }
+    let old = try Store(queue: queue)
+    let row = try #require(try old.rows(in: .all, query: "").first)
+    #expect(row.name == "前の中身")
+    #expect(row.image == nil)
+  }
+}

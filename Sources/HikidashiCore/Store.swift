@@ -21,7 +21,7 @@ public final class Store: Sendable {
     try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
   }
 
-  private init(queue: DatabaseQueue) throws {
+  init(queue: DatabaseQueue) throws {
     self.queue = queue
     try Self.migrator.migrate(queue)
   }
@@ -38,7 +38,7 @@ public final class Store: Sendable {
 
   // MARK: - 保存の形
 
-  private static var migrator: DatabaseMigrator {
+  static var migrator: DatabaseMigrator {
     var migrator = DatabaseMigrator()
     migrator.registerMigration("最初の形") { db in
       try db.create(table: "itemGroup") { t in
@@ -74,8 +74,23 @@ public final class Store: Sendable {
       }
     }
     migrator.registerMigration("名前の無い項目に名前を付ける") { db in
-      for item in try registeredItems(db) where item.name.isEmpty {
-        try setName(name(for: item.body), of: item, db)
+      let rows = try Row.fetchAll(db, sql: "SELECT id, body FROM item WHERE groupID <> ? AND name = ''", arguments: [ItemGroup.unregisteredID])
+      for row in rows {
+        let body: String = row["body"], name = firstLine(of: body)
+        try db.execute(
+          sql: "UPDATE item SET name = ?, searchText = ? WHERE id = ?",
+          arguments: [name, "\(name)\n\(body)".foldedForSearch, row["id"] as Int64]
+        )
+      }
+    }
+    migrator.registerMigration("画像を持つ項目") { db in
+      try db.create(table: "itemImage") { t in
+        t.primaryKey("itemID", .integer).references("item", onDelete: .cascade)
+        t.column("width", .integer).notNull()
+        t.column("height", .integer).notNull()
+        t.column("byteCount", .integer).notNull()
+        t.column("thumbnail", .blob).notNull()
+        t.column("png", .blob).notNull()
       }
     }
     return migrator
@@ -88,12 +103,25 @@ public final class Store: Sendable {
   }
 
   public func items(withSameBodyAs body: String) throws -> [Item] {
-    try queue.read { try Self.items(withSameBodyAs: body, $0) }
+    try queue.read { try Self.items(withHash: Self.hash(Data(body.utf8)), $0) }
+  }
+
+  public func imageData(_ id: Int64) throws -> Data? {
+    try queue.read { try Data.fetchOne($0, sql: "SELECT png FROM itemImage WHERE itemID = ?", arguments: [id]) }
+  }
+
+  public func thumbnail(_ id: Int64) throws -> Data? {
+    try queue.read { try Data.fetchOne($0, sql: "SELECT thumbnail FROM itemImage WHERE itemID = ?", arguments: [id]) }
   }
 
   @discardableResult
   public func addItem(name: String, body: String, to groupID: Int64, now: Date = .now) throws -> Item {
     try queue.write { try Self.insert(name: name, body: body, groupID: groupID, now: now, $0) }
+  }
+
+  @discardableResult
+  public func addImage(_ image: ImageContent, name: String, to groupID: Int64, now: Date = .now) throws -> Item {
+    try queue.write { db in try Self.existingItem(Self.append(Item(image, name: name, groupID: groupID, now: now), db), db) }
   }
 
   public func updateName(_ id: Int64, _ name: String) throws {
@@ -113,14 +141,16 @@ public final class Store: Sendable {
   @discardableResult
   public func move(_ ids: [Int64], to groupID: Int64, now: Date) throws -> [Item] {
     try queue.write { db in
-      let items = try ids.map { try Self.existingItem($0, db) }.filter { $0.groupID != groupID }
+      var items = try ids.map { try Self.existingItem($0, db) }.filter { $0.groupID != groupID }
+      // 履歴に移した画像は上限で消えるため、元に戻せるよう中身も返す。
+      if groupID == ItemGroup.unregisteredID { items = try items.map { try Self.withImageContent($0, db) } }
       for item in items {
         let copiedAt = groupID == ItemGroup.unregisteredID ? now : item.copiedAt
         try db.execute(
           sql: "UPDATE item SET groupID = ?, position = ?, copiedAt = ? WHERE id = ?",
           arguments: [groupID, Self.nextPosition(in: groupID, db), copiedAt.timeIntervalSince1970, item.id]
         )
-        if groupID != ItemGroup.unregisteredID, item.name.isEmpty { try Self.setName(Self.name(for: item.body), of: item, db) }
+        if groupID != ItemGroup.unregisteredID, item.name.isEmpty { try Self.setName(Self.name(for: item), of: item, db) }
       }
       return items
     }
@@ -140,7 +170,7 @@ public final class Store: Sendable {
   @discardableResult
   public func delete(_ ids: [Int64]) throws -> [Item] {
     try queue.write { db in
-      let items = try ids.map { try Self.existingItem($0, db) }
+      let items = try ids.map { try Self.withImageContent(Self.existingItem($0, db), db) }
       for item in items { try db.execute(sql: "DELETE FROM item WHERE id = ?", arguments: [item.id]) }
       return items
     }
@@ -248,24 +278,31 @@ public final class Store: Sendable {
 // MARK: - 1 つのトランザクションの中で使う処理
 
 extension Store {
-  private static let itemColumns = "id, groupID, name, body, position, useCount, copiedAt"
+  private static let selectItem = """
+    SELECT item.id, groupID, name, body, position, useCount, copiedAt, width, height, byteCount
+    FROM item LEFT JOIN itemImage ON itemImage.itemID = item.id
+    """
 
   /// 「すべて」「グループなし」「履歴」の日本語名と英語名。表示の言語を変えても、自作のグループと重ならないようにする。
   private static let reservedNames: Set<String> = ["すべて", "all", "グループなし", "no group", "履歴", "history", "-"]
 
   static func item(_ id: Int64, _ db: Database) throws -> Item? {
-    try Row.fetchOne(db, sql: "SELECT \(itemColumns) FROM item WHERE id = ?", arguments: [id]).map(Item.init(row:))
+    try Row.fetchOne(db, sql: "\(selectItem) WHERE item.id = ?", arguments: [id]).map(Item.init(row:))
   }
 
-  static func items(withSameBodyAs body: String, _ db: Database) throws -> [Item] {
-    try Row.fetchAll(db, sql: "SELECT \(itemColumns) FROM item WHERE bodyHash = ? ORDER BY id", arguments: [hash(body)])
+  static func items(withSameContentAs item: Item, _ db: Database) throws -> [Item] {
+    try items(withHash: hash(item), db)
+  }
+
+  static func items(withHash hash: Data, _ db: Database) throws -> [Item] {
+    try Row.fetchAll(db, sql: "\(selectItem) WHERE bodyHash = ? ORDER BY item.id", arguments: [hash])
       .map(Item.init(row:))
   }
 
   static func registeredItems(_ db: Database) throws -> [Item] {
     try Row.fetchAll(
       db,
-      sql: "SELECT \(itemColumns) FROM item WHERE groupID <> ? ORDER BY groupID, position, id",
+      sql: "\(selectItem) WHERE groupID <> ? ORDER BY groupID, position, item.id",
       arguments: [ItemGroup.unregisteredID]
     ).map(Item.init(row:))
   }
@@ -284,13 +321,24 @@ extension Store {
   @discardableResult
   static func insert(name: String, body: String, groupID: Int64, now: Date, _ db: Database) throws -> Item {
     guard !body.isBlank else { throw StoreError.emptyBody }
-    let position = try nextPosition(in: groupID, db)
-    let item = Item(
-      id: 0, groupID: groupID, name: name.trimmingCharacters(in: .whitespacesAndNewlines), body: body,
-      position: position, useCount: 0, copiedAt: now
-    )
-    try insert(item, id: nil, groupID: groupID, position: position, db)
-    return try existingItem(db.lastInsertedRowID, db)
+    let item = Item(id: 0, groupID: groupID, name: name, body: body, position: 0, useCount: 0, copiedAt: now)
+    return try existingItem(append(item, db), db)
+  }
+
+  /// グループの末尾に足し、付いた番号を返す。
+  static func append(_ item: Item, _ db: Database) throws -> Int64 {
+    var item = item
+    item.name = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
+    return try insert(item, id: nil, groupID: item.groupID, position: nextPosition(in: item.groupID, db), db)
+  }
+
+  private static func withImageContent(_ item: Item, _ db: Database) throws -> Item {
+    guard let image = item.image,
+      let row = try Row.fetchOne(db, sql: "SELECT png, thumbnail FROM itemImage WHERE itemID = ?", arguments: [item.id])
+    else { return item }
+    var item = item
+    item.image?.content = ImageContent(png: row["png"], thumbnail: row["thumbnail"], width: image.width, height: image.height)
+    return item
   }
 
   private static func restore(_ item: Item, _ db: Database) throws {
@@ -302,7 +350,7 @@ extension Store {
       try Self.insert(item, groupID: groupID, position: position, db)
     } else {
       // 登録したときに自動で付いた名前だけを外す。
-      if item.name.isEmpty, groupID == ItemGroup.unregisteredID, current?.name == name(for: item.body) {
+      if item.name.isEmpty, groupID == ItemGroup.unregisteredID, current?.name == name(for: item) {
         try setName("", of: item, db)
       }
       try db.execute(
@@ -321,8 +369,9 @@ extension Store {
     try insert(item, id: item.id, groupID: groupID, position: position, db)
   }
 
-  private static func insert(_ item: Item, id: Int64?, groupID: Int64, position: Int, _ db: Database) throws {
-    let name = item.name.isEmpty && groupID != ItemGroup.unregisteredID ? name(for: item.body) : item.name
+  @discardableResult
+  private static func insert(_ item: Item, id: Int64?, groupID: Int64, position: Int, _ db: Database) throws -> Int64 {
+    let name = item.name.isEmpty && groupID != ItemGroup.unregisteredID ? name(for: item) : item.name
     try db.execute(
       sql: """
         INSERT INTO item (id, groupID, name, position, useCount, copiedAt, lineCount, bodyHash, preview, searchText, body)
@@ -330,27 +379,37 @@ extension Store {
         """,
       arguments: [
         id, groupID, name, position, item.useCount, item.copiedAt.timeIntervalSince1970,
-        lineCount(item.body), hash(item.body), preview(item.body), searchText(name: name, body: item.body), item.body,
+        lineCount(item.body), hash(item), preview(item.body), searchText(name: name, of: item), item.body,
       ]
     )
+    let id = db.lastInsertedRowID
+    if let image = item.image?.content {
+      try db.execute(
+        sql: "INSERT INTO itemImage (itemID, width, height, byteCount, thumbnail, png) VALUES (?, ?, ?, ?, ?, ?)",
+        arguments: [id, image.width, image.height, image.png.count, image.thumbnail, image.png]
+      )
+    }
+    return id
   }
 
   private static func setName(_ name: String, of item: Item, _ db: Database) throws {
     try db.execute(
       sql: "UPDATE item SET name = ?, searchText = ? WHERE id = ?",
-      arguments: [name, searchText(name: name, body: item.body), item.id]
+      arguments: [name, searchText(name: name, of: item), item.id]
     )
   }
 
   private static func update(_ id: Int64, name: String?, body: String?, _ db: Database) throws {
-    let item = try registeredItem(id, db)
-    let body = body ?? item.body
-    guard !body.isBlank else { throw StoreError.emptyBody }
+    var item = try registeredItem(id, db)
     let typed = (name ?? item.name).trimmingCharacters(in: .whitespacesAndNewlines)
-    let name = typed.isEmpty ? self.name(for: body) : typed
+    // 画像の項目で直せるのは名前だけ。
+    guard item.image == nil else { return try setName(typed.isEmpty ? self.name(for: item) : typed, of: item, db) }
+    item.body = body ?? item.body
+    guard !item.body.isBlank else { throw StoreError.emptyBody }
+    let name = typed.isEmpty ? self.name(for: item) : typed
     try db.execute(
       sql: "UPDATE item SET name = ?, body = ?, preview = ?, lineCount = ?, bodyHash = ?, searchText = ? WHERE id = ?",
-      arguments: [name, body, preview(body), lineCount(body), hash(body), searchText(name: name, body: body), id]
+      arguments: [name, item.body, preview(item.body), lineCount(item.body), hash(item), searchText(name: name, of: item), id]
     )
   }
 
@@ -403,8 +462,10 @@ extension Store {
 
   // MARK: - 書き込むときに計算して保存する値
 
-  /// 名前の無い項目に付ける、中身の最初の行。
-  private static func name(for body: String) -> String {
+  /// 名前の無い項目に付ける名前。文字は最初の行、画像は大きさにする。
+  private static func name(for item: Item) -> String { item.image?.sizeText ?? firstLine(of: item.body) }
+
+  private static func firstLine(of body: String) -> String {
     let text = body.trimmingCharacters(in: .whitespacesAndNewlines)
     return String(text.prefix { !$0.isNewline }.prefix(100)).trimmingCharacters(in: .whitespaces)
   }
@@ -415,17 +476,35 @@ extension Store {
     body.trimmingCharacters(in: .newlines).reduce(1) { $1.isNewline ? $0 + 1 : $0 }
   }
 
-  private static func hash(_ body: String) -> Data { Data(SHA256.hash(data: Data(body.utf8))) }
+  private static func hash(_ item: Item) -> Data { hash(item.image?.content?.png ?? Data(item.body.utf8)) }
 
-  private static func searchText(name: String, body: String) -> String { "\(name)\n\(body)".foldedForSearch }
+  static func hash(_ data: Data) -> Data { Data(SHA256.hash(data: data)) }
+
+  private static func searchText(name: String, of item: Item) -> String {
+    let body = item.image.map { "画像 image \($0.sizeText) \($0.width)x\($0.height)" } ?? item.body
+    return "\(name)\n\(body)".foldedForSearch
+  }
 }
 
 extension Item {
   fileprivate init(row: Row) {
     self.init(
-      id: row["id"], groupID: row["groupID"], name: row["name"], body: row["body"], position: row["position"],
+      id: row["id"], groupID: row["groupID"], name: row["name"], body: row["body"], image: ItemImage(row: row), position: row["position"],
       useCount: row["useCount"], copiedAt: Date(timeIntervalSince1970: row["copiedAt"])
     )
+  }
+
+  init(_ content: ImageContent, name: String, groupID: Int64, now: Date) {
+    var image = ItemImage(width: content.width, height: content.height, byteCount: content.png.count)
+    image.content = content
+    self.init(id: 0, groupID: groupID, name: name, body: "", image: image, position: 0, useCount: 0, copiedAt: now)
+  }
+}
+
+extension ItemImage {
+  init?(row: Row) {
+    guard let width: Int = row["width"] else { return nil }
+    self.init(width: width, height: row["height"], byteCount: row["byteCount"])
   }
 }
 
