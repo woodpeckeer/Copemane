@@ -226,8 +226,9 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
   func tableViewSelectionDidChange(_ notification: Notification) {
     guard !isSyncing, let last = itemRow(at: table.selectedRow)?.id else { return }
     let selected = Set(table.selectedRowIndexes.compactMap { itemRow(at: $0)?.id })
-    let changed = selected.symmetricDifference(model.selectedIDs)
-    model.select(rowIDs: selected, cursor: changed.count == 1 ? changed.first ?? last : last)
+    let pressed = table.pressedRow.flatMap { itemRow(at: $0)?.id }
+    table.pressedRow = nil
+    model.select(rowIDs: selected, cursor: pressed ?? last)
   }
 
   // MARK: - クリック
@@ -446,10 +447,14 @@ final class FocusableTableView: NSTableView {
   private var acceptsFocus = false
   /// 最後に押す直前に、複数を選んでいたか。
   var hadMultipleSelection = false
+  /// 押した行。選択に反映したら nil に戻す。
+  var pressedRow: Int?
 
   override func mouseDown(with event: NSEvent) {
     let isModified = !event.modifierFlags.isDisjoint(with: [.command, .shift])
-    if isModified, endEditing(row(at: convert(event.locationInWindow, from: nil))) { return }
+    let row = row(at: convert(event.locationInWindow, from: nil))
+    if isModified, endEditing(row) { return }
+    pressedRow = row
     hadMultipleSelection = selectedRowIndexes.count > 1
     super.mouseDown(with: event)
   }
