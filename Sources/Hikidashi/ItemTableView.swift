@@ -301,10 +301,10 @@ private final class SectionHeader: NSTableCellView {
     super.init(frame: .zero)
     let image = NSImageView(image: NSImage(systemSymbolName: icon, accessibilityDescription: nil) ?? NSImage())
     image.symbolConfiguration = .init(pointSize: 11, weight: .medium)
-    image.contentTintColor = .secondaryLabelColor
+    image.contentTintColor = .heading
     let label = NSTextField(labelWithString: title)
     label.font = .systemFont(ofSize: 11, weight: .semibold)
-    label.textColor = .secondaryLabelColor
+    label.textColor = .heading
     label.lineBreakMode = .byTruncatingTail
     let line = NSBox()
     line.boxType = .separator

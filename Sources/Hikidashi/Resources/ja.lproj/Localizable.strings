@@ -155,8 +155,8 @@
 "status.deletedMany" = "%d件を削除しました。⌘Z で戻せます";
 "status.movedMany" = "%d件を「%@」へ移しました。⌘Z で戻せます";
 "status.oneOnly" = "1 件だけ選んでいるときに使えます";
-"hint.many" = "%d件を選択中　⏎ 載せる　⌘G グループ　⌘⌫ 削除　esc 解除";
-"hint.manyHistory" = "%d件を選択中　⏎ 載せる　⌘G 登録　⌘⌫ 削除　esc 解除";
+"hint.many" = "%d件を選択中　⏎ まとめて載せる　⌘G グループ　⌘⌫ 削除　esc 解除";
+"hint.manyHistory" = "%d件を選択中　⏎ まとめて載せる　⌘G 登録　⌘⌫ 削除　esc 解除";
 "item.manySelected" = "%d件を選択中";
 "action.selectAll" = "すべて選ぶ";
 "action.toggleSelection" = "選択に足す・外す";

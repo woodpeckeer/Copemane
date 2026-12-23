@@ -172,9 +172,19 @@ final class EmphasizedRowView: NSTableRowView {
   override func draw(_ dirtyRect: NSRect) {
     super.draw(dirtyRect)
     guard hasCursor else { return }
-    (isSelected ? NSColor.alternateSelectedControlTextColor : .controlAccentColor).setStroke()
+    (isSelected ? NSColor.alternateSelectedControlTextColor : .cursorFrame).setStroke()
     let frame = NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), xRadius: 4, yRadius: 4)
-    frame.lineWidth = 1.5
+    frame.lineWidth = 2
     frame.stroke()
   }
+}
+
+extension NSColor {
+  /// 薄い背景でも見える枠の色
+  static let cursorFrame = NSColor(name: nil) { $0.isDark ? .controlAccentColor : .selectedContentBackgroundColor }
+  static let heading = NSColor(name: nil) { $0.isDark ? .secondaryLabelColor : NSColor(white: 0.4, alpha: 1) }
+}
+
+private extension NSAppearance {
+  var isDark: Bool { bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
 }
