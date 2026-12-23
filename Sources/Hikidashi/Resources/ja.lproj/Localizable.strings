@@ -99,7 +99,7 @@
 "restore.failed" = "控えを読めないため、戻していません。今のデータは変わっていません";
 "common.cancel" = "キャンセル";
 "common.ok" = "OK";
-"import.done" = "%d 件を取り込みました";
+"import.done" = "%d件を取り込みました";
 "import.exists" = "%d 件は、すでにあるので取り込んでいません";
 "import.unsupported" = "文字が無いため取り込めなかった項目: %@";
 "import.untitled" = "（名前なし）";
@@ -152,3 +152,17 @@
 "quit.unsaved" = "直した内容を保存できていません";
 "quit.unsaved.detail" = "終了すると、欄に入力した内容は失われます";
 "quit.discard" = "保存せずに終了";
+"status.deletedMany" = "%d件を削除しました。⌘Z で戻せます";
+"status.movedMany" = "%d件を「%@」へ移しました。⌘Z で戻せます";
+"status.oneOnly" = "1 件だけ選んでいるときに使えます";
+"hint.many" = "%d件を選択中　⏎ 載せる　⌘G グループ　⌘⌫ 削除　esc 解除";
+"hint.manyHistory" = "%d件を選択中　⏎ 載せる　⌘G 登録　⌘⌫ 削除　esc 解除";
+"item.manySelected" = "%d件を選択中";
+"action.selectAll" = "すべて選ぶ";
+"action.toggleSelection" = "選択に足す・外す";
+"picker.moveMany" = "%d件を移すグループ";
+"picker.current" = "今のグループ";
+"picker.partlyCurrent" = "一部の項目のグループ";
+"item.selected" = "選択";
+"item.notSelected" = "選択していません";
+"item.heading" = "見出し";

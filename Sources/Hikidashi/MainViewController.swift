@@ -144,8 +144,8 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
     model.onEditingChange = { [weak self] in self?.editingDidChange() }
     model.onStatusChange = { [weak self] in self?.refreshFooter() }
     model.onFocusChange = { [weak self] in self?.focusDidChange() }
-    model.onShowPicker = { [weak self] in self?.openPicker($0) }
-    model.firstVisibleRow = { [weak items] in items?.firstVisibleRow ?? 0 }
+    model.onShowPicker = { [weak self] in self?.openPicker($0, placeholder: $1) }
+    model.firstVisibleRow = { [weak items] in items?.firstVisibleItem ?? 0 }
     picker.onDismiss = { [weak self] in self?.closePicker() }
     items.onDraggingChange = { [weak self] in self?.isDragging = $0 }
     groupList.onDraggingChange = { [weak self] in self?.isDragging = $0 }
@@ -218,13 +218,25 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
     case nil: break
     }
     if model.focus == .groups, model.selectedGroup != nil { return L10n.text("hint.group") }
+    if model.hasMultipleSelection { return L10n.text(model.scope == .history ? "hint.manyHistory" : "hint.many", model.selectedIDs.count) }
     return model.scope == .history ? L10n.text("hint.history") : L10n.text("hint.item")
   }
 
+  /// 最後に読み上げた行のグループ。
+  private var spokenGroupID: Int64?
+
   private func selectionDidChange() {
     items.syncSelection()
+    refreshFooter()
     // キー入力の対象は検索欄なので、選んだ行は読み上げ機能に通知する。
-    if let row = model.selectedRow { announce(model.spokenLabel(for: row)) }
+    guard let row = model.rows.first(where: { $0.id == model.cursorID }) else { return }
+    var parts = [model.spokenLabel(for: row)]
+    if model.scope == .all, row.groupID != spokenGroupID { parts.insert(model.name(of: .group(row.groupID)), at: 0) }
+    spokenGroupID = row.groupID
+    if model.hasMultipleSelection || row.id != model.selectedID {
+      parts += [L10n.text(model.selectedIDs.contains(row.id) ? "item.selected" : "item.notSelected"), L10n.text("item.manySelected", model.selectedIDs.count)]
+    }
+    announce(parts.joined(separator: ", "))
   }
 
   private func announce(_ text: String) {
@@ -286,9 +298,9 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
 
   var isPickerOpen: Bool { !picker.isHidden }
 
-  private func openPicker(_ entries: [PickerEntry]) {
+  private func openPicker(_ entries: [PickerEntry], placeholder: String?) {
     pickerShadow.isHidden = false
-    picker.show(entries)
+    picker.show(entries, placeholder: placeholder)
     pickerHeight.constant = picker.preferredHeight
     items.isCovered = true
     refreshFooter()
@@ -318,7 +330,8 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
       isEditing: model.editing != nil,
       queryIsEmpty: model.query.isEmpty,
       focus: model.focus,
-      undoesItemsFirst: model.undoesItemsFirst
+      undoesItemsFirst: model.undoesItemsFirst,
+      hasMultipleSelection: model.hasMultipleSelection
     )
     switch command(for: event, in: context) {
     case nil:

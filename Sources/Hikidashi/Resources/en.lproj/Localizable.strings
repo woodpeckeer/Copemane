@@ -152,3 +152,17 @@
 "quit.unsaved" = "Your edit could not be saved";
 "quit.unsaved.detail" = "If you quit, the text you entered will be lost";
 "quit.discard" = "Quit Without Saving";
+"status.deletedMany" = "Deleted %d items. Press ⌘Z to undo";
+"status.movedMany" = "Moved %d items to “%@”. Press ⌘Z to undo";
+"status.oneOnly" = "Select a single item to do this";
+"hint.many" = "%d selected　⏎ Copy all　⌘G Group　⌘⌫ Delete　esc Deselect";
+"hint.manyHistory" = "%d selected　⏎ Copy all　⌘G Save　⌘⌫ Delete　esc Deselect";
+"item.manySelected" = "%d selected";
+"action.selectAll" = "Select All";
+"action.toggleSelection" = "Add to or Remove from Selection";
+"picker.moveMany" = "Move %d items to…";
+"picker.current" = "Current group";
+"picker.partlyCurrent" = "Group of some items";
+"item.selected" = "selected";
+"item.notSelected" = "not selected";
+"item.heading" = "heading";

@@ -23,11 +23,9 @@ extension Store {
       ).map(ItemRow.init(row:))
 
       guard scope != .history else { return rows }
-      switch try Self.sortMode(scope, db) {
-      case .manual: return rows
-      case .name: return rows.stableSorted { $0.sortName.localizedStandardCompare($1.sortName) == .orderedAscending }
-      case .mostUsed: return rows.stableSorted { $0.useCount > $1.useCount }
-      }
+      let mode = try Self.sortMode(scope, db)
+      // 「すべて」でも、グループをまたいで混ぜない。
+      return rows.chunked { $0.groupID == $1.groupID }.flatMap { $0.sorted(by: mode) }
     }
   }
 
@@ -60,7 +58,24 @@ extension ItemRow {
   }
 }
 
+extension [ItemRow] {
+  fileprivate func sorted(by mode: SortMode) -> [ItemRow] {
+    switch mode {
+    case .manual: self
+    case .name: stableSorted { $0.sortName.localizedStandardCompare($1.sortName) == .orderedAscending }
+    case .mostUsed: stableSorted { $0.useCount > $1.useCount }
+    }
+  }
+}
+
 extension Array {
+  /// 隣どうしが同じ組になる要素をまとめる。
+  fileprivate func chunked(by isSameChunk: (Element, Element) -> Bool) -> [[Element]] {
+    reduce(into: []) { chunks, element in
+      if let last = chunks.last?.last, isSameChunk(last, element) { chunks[chunks.count - 1].append(element) } else { chunks.append([element]) }
+    }
+  }
+
   fileprivate func stableSorted(by isBefore: (Element, Element) -> Bool) -> [Element] {
     enumerated().sorted {
       if isBefore($0.element, $1.element) { return true }

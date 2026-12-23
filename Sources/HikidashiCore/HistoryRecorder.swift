@@ -79,7 +79,7 @@ public struct HistoryRecorder: Sendable {
   @discardableResult
   public func removeLatest() throws -> Item? {
     guard let latest = try store.rows(in: .history, query: "").first else { return nil }
-    return try store.delete(latest.id)
+    return try store.delete([latest.id]).first
   }
 
   private static func trim(to limit: Int, _ db: Database) throws {

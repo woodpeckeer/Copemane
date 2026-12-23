@@ -23,13 +23,16 @@ import Testing
     controller.view.layoutSubtreeIfNeeded()
   }
 
+  /// 最初の項目の行。「すべて」では見出しの下になる。
+  private var firstRow: Int { model.scope == .all ? 1 : 0 }
+
   private func cell() throws -> ItemCell {
-    try #require(controller.items.table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? ItemCell)
+    try #require(controller.items.table.view(atColumn: 0, row: firstRow, makeIfNecessary: true) as? ItemCell)
   }
   private func click(x: CGFloat) throws {
     let cell = try cell()
     cell.layoutSubtreeIfNeeded()
-    controller.items.handleClick(row: 0, at: controller.items.table.convert(NSPoint(x: x, y: cell.bounds.midY), from: cell))
+    controller.items.handleClick(row: firstRow, at: controller.items.table.convert(NSPoint(x: x, y: cell.bounds.midY), from: cell))
   }
   private func press(_ characters: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = []) -> Bool {
     controller.handle(NSEvent.keyEvent(
@@ -38,12 +41,25 @@ import Testing
   }
 
   @Test func singleClickOnNameOrBodyStartsEditing() throws {
-    try click(x: ItemCell.leading + 5)
+    try click(x: cell().leading + 5)
     #expect(model.editing == .item(model.rows[0].id, .name))
     model.perform(.cancelEdit)
     let width = try cell().bounds.width
-    try click(x: ItemCell.leading + ItemCell.nameWidth(in: width) + 20)
+    try click(x: cell().leading + ItemCell.nameWidth(in: width) + 20)
     #expect(model.editing == .item(model.rows[0].id, .body))
+  }
+
+  @Test func headingsAreSkippedByNumbersAndSelection() throws {
+    _ = try store.addItem(name: "", body: "分類なし", to: ItemGroup.ungroupedID)
+    model.reload()
+    let table = controller.items.table
+    #expect(table.numberOfRows == 4)
+    #expect(table.view(atColumn: 0, row: 0, makeIfNecessary: true) is ItemCell == false)
+    #expect((table.view(atColumn: 0, row: 3, makeIfNecessary: true) as? ItemCell)?.number == 2)
+    #expect(controller.items.tableView(table, selectionIndexesForProposedSelection: IndexSet(0...3)) == [1, 3])
+    model.perform(.selectAll)
+    #expect(table.selectedRowIndexes == [1, 3])
+    #expect(controller.statusLabel.stringValue == L10n.text("hint.many", 2))
   }
 
   @Test func clickOnMarginOrHistoryRowOnlySelects() throws {
@@ -62,7 +78,7 @@ import Testing
   @Test func editorOpensEveryTime() {
     let table = controller.items.table
     for body in ["一", "二"] {
-      let count = model.rows.count
+      let count = table.numberOfRows
       model.perform(.newItem)
       #expect(table.numberOfRows == count + 1)
       #expect(table.rect(ofRow: 0).height > 40)
@@ -71,9 +87,9 @@ import Testing
     }
     for _ in 0..<2 {
       model.perform(.editName)
-      #expect(table.rect(ofRow: model.selectedIndex!).height > 40)
+      #expect(table.rect(ofRow: controller.items.tableRow(for: model.selectedID)!).height > 40)
       model.perform(.commitEdit)
-      #expect(table.rect(ofRow: model.selectedIndex!).height < 40)
+      #expect(table.rect(ofRow: controller.items.tableRow(for: model.selectedID)!).height < 40)
     }
   }
 
@@ -84,7 +100,7 @@ import Testing
     model.perform(.cancelEdit)
     _ = try? store.updateBody(model.rows[0].id, String(repeating: "折り返す長い文。", count: 40))
     model.perform(.editName)
-    #expect(table.rect(ofRow: 0).height > short)
+    #expect(table.rect(ofRow: firstRow).height > short)
   }
 
   @Test func savingUsesTheTextOnScreen() throws {
@@ -142,9 +158,9 @@ import Testing
     let table = controller.items.table
     for _ in 0..<2 {
       model.perform(.editName)
-      #expect(table.rect(ofRow: 0).height > 40)
+      #expect(table.rect(ofRow: firstRow).height > 40)
       model.resetForOpening()
-      #expect(table.rect(ofRow: 0).height < 40)
+      #expect(table.rect(ofRow: firstRow).height < 40)
     }
   }
 

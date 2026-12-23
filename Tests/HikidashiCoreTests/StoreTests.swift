@@ -64,7 +64,7 @@ private let ungrouped = ItemGroup.ungroupedID
 
   @Test func unregisteringKeepsNameAndRefreshesDate() throws {
     let item = try store.addItem(name: "名前", body: "x", to: ungrouped, now: Date(timeIntervalSince1970: 100))
-    try store.move(item.id, to: unregistered, now: Date(timeIntervalSince1970: 900))
+    try store.move([item.id], to: unregistered, now: Date(timeIntervalSince1970: 900))
     let moved = try #require(try store.item(item.id))
     #expect(moved.name == "名前")
     #expect(moved.groupID == unregistered)
@@ -94,7 +94,7 @@ private let ungrouped = ItemGroup.ungroupedID
     let second = try store.addItem(name: "2", body: "b", to: ungrouped)
     try store.countUse(first.id)
     let before = try store.item(first.id)
-    let deleted = try store.delete(first.id)
+    let deleted = try store.delete([first.id])
     #expect(try store.item(first.id) == nil)
     try store.restore(deleted)
     #expect(try store.item(first.id) == before)
@@ -104,9 +104,9 @@ private let ungrouped = ItemGroup.ungroupedID
   @Test func restoringMovedItemKeepsLaterEdits() throws {
     let mail = try store.addGroup(name: "メール", icon: "tray")
     let item = try store.addItem(name: "前", body: "a", to: mail.id)
-    try store.move(item.id, to: ungrouped, now: .now)
+    try store.move([item.id], to: ungrouped, now: .now)
     try store.updateName(item.id, "後")
-    try store.restore(item)
+    try store.restore([item])
     let restored = try #require(try store.item(item.id))
     #expect(restored.groupID == mail.id)
     #expect(restored.name == "後")
@@ -115,7 +115,7 @@ private let ungrouped = ItemGroup.ungroupedID
   @Test func restoringIntoDeletedGroupFallsBackToUngrouped() throws {
     let mail = try store.addGroup(name: "メール", icon: "tray")
     let item = try store.addItem(name: "", body: "a", to: mail.id)
-    let deleted = try store.delete(item.id)
+    let deleted = try store.delete([item.id])
     try store.deleteGroup(mail.id)
     try store.restore(deleted)
     #expect(try store.item(item.id)?.groupID == ungrouped)
@@ -125,8 +125,37 @@ private let ungrouped = ItemGroup.ungroupedID
     let mail = try store.addGroup(name: "メール", icon: "tray")
     let old = try store.addItem(name: "", body: "a", to: mail.id)
     let item = try store.addItem(name: "", body: "b", to: ungrouped)
-    try store.move(item.id, to: mail.id, now: .now)
+    try store.move([item.id], to: mail.id, now: .now)
     #expect(try store.rows(in: .group(mail.id), query: "").map(\.id) == [old.id, item.id])
+  }
+
+  @Test func severalItemsMoveTogetherAndComeBack() throws {
+    let mail = try store.addGroup(name: "メール", icon: "tray")
+    let there = try store.addItem(name: "元からある", body: "0", to: mail.id)
+    let a = try store.addItem(name: "a", body: "1", to: ungrouped)
+    let b = try store.addItem(name: "b", body: "2", to: unregistered)
+    let before = try store.move([b.id, there.id, a.id], to: mail.id, now: .now)
+    #expect(before == [b, a])
+    #expect(try store.rows(in: .group(mail.id), query: "").map(\.id) == [there.id, b.id, a.id])
+    try store.restore(before)
+    #expect(try store.item(a.id) == a)
+    #expect(try store.item(b.id) == b)
+  }
+
+  @Test func severalItemsAreDeletedTogetherAndComeBack() throws {
+    let ids = try ["1", "2", "3"].map { try store.addItem(name: "", body: $0, to: ungrouped).id }
+    let deleted = try store.delete([ids[0], ids[2]])
+    #expect(try store.rows(in: .all, query: "").map(\.id) == [ids[1]])
+    try store.restore(deleted)
+    #expect(try store.rows(in: .all, query: "").map(\.id) == ids)
+  }
+
+  @Test func nothingChangesWhenOneOfTheItemsIsMissing() throws {
+    let mail = try store.addGroup(name: "メール", icon: "tray")
+    let a = try store.addItem(name: "a", body: "1", to: ungrouped)
+    #expect(throws: StoreError.notFound) { try store.move([a.id, 999], to: mail.id, now: .now) }
+    #expect(throws: StoreError.notFound) { try store.delete([a.id, 999]) }
+    #expect(try store.item(a.id) == a)
   }
 
   @Test func itemsCanBeReorderedInsideTheirGroup() throws {

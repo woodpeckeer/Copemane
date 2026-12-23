@@ -220,8 +220,9 @@ final class GroupListView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
       model.moveGroup(id, toRow: row - 1)
       return true
     }
-    guard let id = pasteboard.string(forType: ItemTableView.dragType).flatMap(Int64.init), let target = dropTarget(row: row) else { return false }
-    model.move(rowID: id, to: target)
+    let ids = ItemTableView.draggedIDs(pasteboard)
+    guard !ids.isEmpty, let target = dropTarget(row: row) else { return false }
+    model.move(rowIDs: ids, to: target)
     return true
   }
 }

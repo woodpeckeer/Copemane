@@ -6,6 +6,13 @@ import HikidashiCore
 final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDelegate {
   static let dragType = NSPasteboard.PasteboardType("io.github.woodpeckeer.hikidashi.item")
   private static let rowHeight: CGFloat = 30
+  private static let headerHeight: CGFloat = 24
+
+  private enum Line { case draft, header(Int64), item(Int) }
+
+  static func draggedIDs(_ pasteboard: NSPasteboard) -> [Int64] {
+    (pasteboard.pasteboardItems ?? []).compactMap { $0.string(forType: dragType).flatMap(Int64.init) }
+  }
 
   var onDraggingChange: (Bool) -> Void = { _ in }
 
@@ -18,6 +25,8 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
   let editor = ItemEditor()
   private let model: MainModel
   private var isSyncing = false
+  private var lines: [Line] = []
+  private var lineOfItem: [Int64: Int] = [:]
 
   init(model: MainModel) {
     self.model = model
@@ -35,6 +44,7 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
     table.intercellSpacing = .zero
     table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
     table.allowsEmptySelection = true
+    table.allowsMultipleSelection = true
     table.dataSource = self
     table.delegate = self
     table.target = self
@@ -57,6 +67,7 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
 
   func reload() {
     isSyncing = true
+    buildLines()
     table.reloadData()
     isSyncing = false
     syncSelection()
@@ -66,9 +77,30 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
   func syncSelection() {
     isSyncing = true
     defer { isSyncing = false }
-    guard let index = tableRow(for: model.selectedID), model.editing == nil else { return table.deselectAll(nil) }
-    table.selectRowIndexes([index], byExtendingSelection: false)
+    defer { showCursor() }
+    guard let index = tableRow(for: model.cursorID), model.editing == nil else { return table.deselectAll(nil) }
+    let selected = IndexSet(model.selectedIDs.compactMap(tableRow))
+    if table.selectedRowIndexes != selected { table.selectRowIndexes(selected, byExtendingSelection: false) }
+    // グループの先頭の行なら、見出しも見せる。
+    if index > 0, case .header = lines[index - 1] { table.scrollRowToVisible(index - 1) }
     table.scrollRowToVisible(index)
+  }
+
+  /// 複数を選んでいるときと、選ばずに動かしているときだけ、矢印の位置を枠で示す。
+  private func showCursor() {
+    let isVisible = model.editing == nil && (model.hasMultipleSelection || model.cursorID != model.selectedID)
+    let cursor = isVisible ? tableRow(for: model.cursorID) : nil
+    table.enumerateAvailableRowViews { view, row in (view as? EmphasizedRowView)?.hasCursor = row == cursor }
+  }
+
+  private func buildLines() {
+    lines = hasDraftRow ? [.draft] : []
+    lineOfItem = [:]
+    for (index, item) in model.rows.enumerated() {
+      if model.startsSection(at: index) { lines.append(.header(item.groupID)) }
+      lineOfItem[item.id] = lines.count
+      lines.append(.item(index))
+    }
   }
 
   private var shownEditing: Int64??
@@ -105,8 +137,14 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
     }
   }
 
-  /// 見えている一番上の行。⌘1 で選ぶ行になる。
-  var firstVisibleRow: Int {
+  /// 見えている一番上の項目の順番。⌘1 で選ぶ項目になる。
+  var firstVisibleItem: Int {
+    let first = firstVisibleRow
+    for case .item(let index) in lines.dropFirst(first) { return index }
+    return 0
+  }
+
+  private var firstVisibleRow: Int {
     let visible = contentView.bounds
     let first = table.row(at: NSPoint(x: 1, y: visible.minY + 1))
     guard first >= 0 else { return 0 }
@@ -114,14 +152,15 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
   }
 
   @objc private func updateNumbers() {
-    let first = firstVisibleRow
+    let first = firstVisibleItem
     table.enumerateAvailableRowViews { view, row in
       (view.view(atColumn: 0) as? ItemCell)?.number = number(of: row, first: first)
     }
   }
 
   private func number(of row: Int, first: Int) -> Int? {
-    (first..<first + 9).contains(row) ? row - first + 1 : nil
+    guard let index = itemIndex(at: row), (first..<first + 9).contains(index) else { return nil }
+    return index - first + 1
   }
 
   // MARK: - 行の対応
@@ -131,53 +170,69 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
     if case .item(nil, _) = model.editing { true } else { false }
   }
 
+  private var hasHeaders: Bool { !model.rows.isEmpty && model.startsSection(at: 0) }
+
   private var editingRow: Int? {
     guard case .item(let id, _) = model.editing else { return nil }
     return id == nil ? 0 : tableRow(for: id)
   }
 
-  private func tableRow(for id: Int64?) -> Int? {
-    model.rows.firstIndex { $0.id == id }.map { $0 + (hasDraftRow ? 1 : 0) }
+  func tableRow(for id: Int64?) -> Int? {
+    id.flatMap { lineOfItem[$0] }
   }
 
-  private func itemRow(at row: Int) -> ItemRow? {
-    let index = row - (hasDraftRow ? 1 : 0)
-    return model.rows.indices.contains(index) ? model.rows[index] : nil
+  private func itemIndex(at row: Int) -> Int? {
+    guard lines.indices.contains(row), case .item(let index) = lines[row], model.rows.indices.contains(index) else { return nil }
+    return index
   }
 
-  func numberOfRows(in tableView: NSTableView) -> Int { model.rows.count + (hasDraftRow ? 1 : 0) }
+  private func itemRow(at row: Int) -> ItemRow? { itemIndex(at: row).map { model.rows[$0] } }
+
+  func numberOfRows(in tableView: NSTableView) -> Int { lines.count }
 
   func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-    row == editingRow ? editor.height(in: tableView.bounds.width) : Self.rowHeight
+    if row == editingRow { return editor.height(in: tableView.bounds.width) }
+    return if case .header = lines[row] { Self.headerHeight } else { Self.rowHeight }
   }
 
   func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-    row == editingRow ? NSTableRowView() : EmphasizedRowView(isStrong: model.focus != .groups && !isCovered)
+    if row == editingRow { return NSTableRowView() }
+    if case .header = lines[row] { return NSTableRowView() }
+    let view = EmphasizedRowView(isStrong: model.focus != .groups && !isCovered)
+    view.hasCursor = (model.hasMultipleSelection || model.cursorID != model.selectedID) && row == tableRow(for: model.cursorID)
+    return view
   }
 
   func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
     if row == editingRow { return editor }
+    if case .header(let id) = lines[row] { return SectionHeader(title: model.name(of: .group(id)), icon: model.groups.first { $0.id == id }?.icon ?? "tray", hasLine: row > 0) }
     guard let item = itemRow(at: row) else { return nil }
     let identifier = NSUserInterfaceItemIdentifier("cell")
     let cell = tableView.makeView(withIdentifier: identifier, owner: nil) as? ItemCell ?? ItemCell()
     cell.identifier = identifier
     cell.show(item, spokenLabel: model.spokenLabel(for: item))
-    cell.number = number(of: row, first: firstVisibleRow)
+    cell.leading = ItemCell.leading + (hasHeaders ? 12 : 0)
+    cell.number = number(of: row, first: firstVisibleItem)
     cell.onUse = { [weak self] in self?.use(item.id) }
     return cell
   }
 
-  func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { row != editingRow }
+  func tableView(_ tableView: NSTableView, selectionIndexesForProposedSelection proposed: IndexSet) -> IndexSet {
+    let selectable = proposed.filteredIndexSet { $0 != editingRow && itemIndex(at: $0) != nil }
+    return selectable.isEmpty ? table.selectedRowIndexes : selectable
+  }
 
   func tableViewSelectionDidChange(_ notification: Notification) {
-    guard !isSyncing, let item = itemRow(at: table.selectedRow) else { return }
-    model.select(rowID: item.id)
+    guard !isSyncing, let cursor = itemRow(at: table.selectedRow) else { return }
+    model.select(rowIDs: Set(table.selectedRowIndexes.compactMap { itemRow(at: $0)?.id }), cursor: cursor.id)
   }
 
   // MARK: - クリック
 
   @objc private func clickRow() {
-    guard let event = NSApp.currentEvent else { return }
+    // 選択を足し引きするクリックと、複数の選択を 1 件に戻すクリックでは、編集に入らない。
+    guard let event = NSApp.currentEvent, event.modifierFlags.isDisjoint(with: [.command, .shift]) else { return }
+    if table.hadMultipleSelection, let item = itemRow(at: table.clickedRow) { return model.select(rowID: item.id) }
     handleClick(row: table.clickedRow, at: table.convert(event.locationInWindow, from: nil))
   }
 
@@ -203,8 +258,9 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
   }
 
   private func menuEntries(_ row: Int) -> [PickerEntry] {
+    if lines.indices.contains(row), case .header = lines[row] { return [] }
     guard row != editingRow || row < 0, model.finishEditing() else { return [] }
-    if let item = itemRow(at: row) { model.select(rowID: item.id) }
+    if let item = itemRow(at: row), !model.selectedIDs.contains(item.id) { model.select(rowID: item.id) }
     model.focus = .items
     return model.actionEntries()
   }
@@ -227,7 +283,7 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
   }
 
   func tableView(_ tableView: NSTableView, validateDrop info: any NSDraggingInfo, proposedRow row: Int, proposedDropOperation operation: NSTableView.DropOperation) -> NSDragOperation {
-    guard model.canReorder, info.draggingSource as? NSTableView === table else { return [] }
+    guard model.canReorder, info.draggingSource as? NSTableView === table, Self.draggedIDs(info.draggingPasteboard).count == 1 else { return [] }
     tableView.setDropRow(row, dropOperation: .above)
     return .move
   }
@@ -239,6 +295,43 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
   }
 }
 
+/// 「すべて」の中の、グループの見出し。
+private final class SectionHeader: NSTableCellView {
+  init(title: String, icon: String, hasLine: Bool) {
+    super.init(frame: .zero)
+    let image = NSImageView(image: NSImage(systemSymbolName: icon, accessibilityDescription: nil) ?? NSImage())
+    image.symbolConfiguration = .init(pointSize: 11, weight: .medium)
+    image.contentTintColor = .secondaryLabelColor
+    let label = NSTextField(labelWithString: title)
+    label.font = .systemFont(ofSize: 11, weight: .semibold)
+    label.textColor = .secondaryLabelColor
+    label.lineBreakMode = .byTruncatingTail
+    let line = NSBox()
+    line.boxType = .separator
+    line.isHidden = !hasLine
+    for view in [image, label, line] {
+      view.translatesAutoresizingMaskIntoConstraints = false
+      addSubview(view)
+    }
+    NSLayoutConstraint.activate([
+      image.centerXAnchor.constraint(equalTo: leadingAnchor, constant: 15),
+      image.centerYAnchor.constraint(equalTo: centerYAnchor),
+      label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 26),
+      label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -10),
+      label.centerYAnchor.constraint(equalTo: centerYAnchor),
+      line.topAnchor.constraint(equalTo: topAnchor),
+      line.leadingAnchor.constraint(equalTo: leadingAnchor),
+      line.trailingAnchor.constraint(equalTo: trailingAnchor),
+    ])
+    setAccessibilityElement(true)
+    setAccessibilityRole(.staticText)
+    setAccessibilityRoleDescription(L10n.text("item.heading"))
+    setAccessibilityLabel(title)
+  }
+
+  @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+}
+
 /// 名前、中身、行数、載せるボタンを並べた 1 行。
 @MainActor
 final class ItemCell: NSTableCellView {
@@ -247,6 +340,9 @@ final class ItemCell: NSTableCellView {
   static func nameWidth(in width: CGFloat) -> CGFloat { min(max(width * 0.32, 120), 240) }
 
   var onUse: () -> Void = {}
+  var leading = ItemCell.leading {
+    didSet { if leading != oldValue { needsLayout = true } }
+  }
   var number: Int? {
     didSet { numberLabel.stringValue = number.map { "⌘\($0)" } ?? "" }
   }
@@ -320,8 +416,8 @@ final class ItemCell: NSTableCellView {
 
     // 名前が無い行は、中身を名前の位置から出す。
     let nameWidth = nameLabel.stringValue.isEmpty ? 0 : Self.nameWidth(in: bounds.width)
-    place(nameLabel, x: Self.leading, width: nameWidth, height: 17)
-    let bodyX = Self.leading + (nameWidth > 0 ? nameWidth + 10 : 0)
+    place(nameLabel, x: leading, width: nameWidth, height: 17)
+    let bodyX = leading + (nameWidth > 0 ? nameWidth + 10 : 0)
     place(bodyLabel, x: bodyX, width: bounds.width - 44 - linesWidth - bodyX, height: 16)
   }
 }
@@ -330,6 +426,13 @@ final class ItemCell: NSTableCellView {
 final class FocusableTableView: NSTableView {
   var menuEntries: (Int) -> [PickerEntry] = { _ in [] }
   private var acceptsFocus = false
+  /// 最後に押したときに、複数を選んでいたか。
+  private(set) var hadMultipleSelection = false
+
+  override func mouseDown(with event: NSEvent) {
+    hadMultipleSelection = selectedRowIndexes.count > 1
+    super.mouseDown(with: event)
+  }
 
   override var acceptsFirstResponder: Bool { acceptsFocus }
 

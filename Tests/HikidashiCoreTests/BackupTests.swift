@@ -83,7 +83,7 @@ import Testing
     let file = try #require(try backup.runIfNeeded(store: store, now: start))
     _ = try store.addItem(name: "", body: "残る履歴", to: ItemGroup.unregisteredID)
     _ = try store.addGroup(name: "後から", icon: "tray")
-    try store.delete(#require(try store.rows(in: .all, query: "").first).id)
+    try store.delete([#require(try store.rows(in: .all, query: "").first).id])
     try backup.restore(file, into: store)
     #expect(try summary(store) == before)
     #expect(try store.rows(in: .history, query: "").map(\.preview) == ["残る履歴"])
@@ -143,7 +143,7 @@ import Testing
   @Test func restoredItemsLeaveHistory() throws {
     try fill(store)
     let file = try #require(try backup.runIfNeeded(store: store, now: start))
-    for row in try store.rows(in: .all, query: "") { try store.delete(row.id) }
+    try store.delete(store.rows(in: .all, query: "").map(\.id))
     for body in ["1", "履歴だけ"] { _ = try store.addItem(name: "", body: body, to: ItemGroup.unregisteredID) }
     try backup.restore(file, into: store)
     #expect(try store.rows(in: .history, query: "").map(\.preview) == ["履歴だけ"])

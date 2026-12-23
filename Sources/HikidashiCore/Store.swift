@@ -104,15 +104,19 @@ public final class Store: Sendable {
     try queue.write { try Self.update(id, name: name, body: body, $0) }
   }
 
-  public func move(_ id: Int64, to groupID: Int64, now: Date) throws {
+  /// 渡した順で groupID の末尾へ移し、移した項目の、移す前の状態を返す。
+  @discardableResult
+  public func move(_ ids: [Int64], to groupID: Int64, now: Date) throws -> [Item] {
     try queue.write { db in
-      let item = try Self.existingItem(id, db)
-      guard item.groupID != groupID else { return }
-      let copiedAt = groupID == ItemGroup.unregisteredID ? now : item.copiedAt
-      try db.execute(
-        sql: "UPDATE item SET groupID = ?, position = ?, copiedAt = ? WHERE id = ?",
-        arguments: [groupID, Self.nextPosition(in: groupID, db), copiedAt.timeIntervalSince1970, id]
-      )
+      let items = try ids.map { try Self.existingItem($0, db) }.filter { $0.groupID != groupID }
+      for item in items {
+        let copiedAt = groupID == ItemGroup.unregisteredID ? now : item.copiedAt
+        try db.execute(
+          sql: "UPDATE item SET groupID = ?, position = ?, copiedAt = ? WHERE id = ?",
+          arguments: [groupID, Self.nextPosition(in: groupID, db), copiedAt.timeIntervalSince1970, item.id]
+        )
+      }
+      return items
     }
   }
 
@@ -128,28 +132,18 @@ public final class Store: Sendable {
   }
 
   @discardableResult
-  public func delete(_ id: Int64) throws -> Item {
+  public func delete(_ ids: [Int64]) throws -> [Item] {
     try queue.write { db in
-      let item = try Self.existingItem(id, db)
-      try db.execute(sql: "DELETE FROM item WHERE id = ?", arguments: [id])
-      return item
+      let items = try ids.map { try Self.existingItem($0, db) }
+      for item in items { try db.execute(sql: "DELETE FROM item WHERE id = ?", arguments: [item.id]) }
+      return items
     }
   }
 
   /// 削除か移動の前の状態へ戻す。残っている項目は、名前と中身を変えない。
-  public func restore(_ item: Item) throws {
+  public func restore(_ items: [Item]) throws {
     try queue.write { db in
-      let groupExists = try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM itemGroup WHERE id = ?)", arguments: [item.groupID]) ?? false
-      let groupID = groupExists ? item.groupID : ItemGroup.ungroupedID
-      let position = groupExists ? item.position : try Self.nextPosition(in: groupID, db)
-      if try Self.item(item.id, db) == nil {
-        try Self.insert(item, groupID: groupID, position: position, db)
-      } else {
-        try db.execute(
-          sql: "UPDATE item SET groupID = ?, position = ?, copiedAt = ? WHERE id = ?",
-          arguments: [groupID, position, item.copiedAt.timeIntervalSince1970, item.id]
-        )
-      }
+      for item in items { try Self.restore(item, db) }
     }
   }
 
@@ -289,6 +283,20 @@ extension Store {
     )
     try insert(item, id: nil, groupID: groupID, position: position, db)
     return try existingItem(db.lastInsertedRowID, db)
+  }
+
+  private static func restore(_ item: Item, _ db: Database) throws {
+    let groupExists = try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM itemGroup WHERE id = ?)", arguments: [item.groupID]) ?? false
+    let groupID = groupExists ? item.groupID : ItemGroup.ungroupedID
+    let position = groupExists ? item.position : try Self.nextPosition(in: groupID, db)
+    if try Self.item(item.id, db) == nil {
+      try Self.insert(item, groupID: groupID, position: position, db)
+    } else {
+      try db.execute(
+        sql: "UPDATE item SET groupID = ?, position = ?, copiedAt = ? WHERE id = ?",
+        arguments: [groupID, position, item.copiedAt.timeIntervalSince1970, item.id]
+      )
+    }
   }
 
   /// 番号を新しく振り、ほかの値はそのまま入れる。
