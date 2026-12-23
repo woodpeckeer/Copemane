@@ -58,7 +58,7 @@ final class ClipboardMonitor {
     let text = pasteboard.string(forType: .string) ?? ""
     let hasText = !text.allSatisfy(\.isWhitespace)
     let image = hasText ? nil : imageData()
-    // 途中で入れ替わった中身は、次の回に種類から調べ直す。
+    // 読む間に別のコピーがあれば、次の検知で読み直す。
     guard pasteboard.changeCount == lastChangeCount else { return }
 
     do {

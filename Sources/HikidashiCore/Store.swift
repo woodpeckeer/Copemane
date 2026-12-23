@@ -142,7 +142,7 @@ public final class Store: Sendable {
   public func move(_ ids: [Int64], to groupID: Int64, now: Date) throws -> [Item] {
     try queue.write { db in
       var items = try ids.map { try Self.existingItem($0, db) }.filter { $0.groupID != groupID }
-      // 履歴の画像は上限で消えるため、中身も返す。
+      // 履歴の画像は上限で消えるため、画像のデータも返す。
       if groupID == ItemGroup.unregisteredID { items = try items.map { try Self.withImageContent($0, db) } }
       for item in items {
         let copiedAt = groupID == ItemGroup.unregisteredID ? now : item.copiedAt

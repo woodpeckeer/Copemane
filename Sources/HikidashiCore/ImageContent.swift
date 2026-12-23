@@ -1,7 +1,7 @@
 import Foundation
 import ImageIO
 
-/// 画像の大きさ。一覧では中身を持たない。
+/// 画像の大きさ。一覧では画像のデータを持たない。
 public struct ItemImage: Equatable, Sendable {
   public let width: Int
   public let height: Int

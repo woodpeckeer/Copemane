@@ -77,7 +77,7 @@ public struct Backup: Sendable {
   /// 控えのファイルと同じ場所にある、画像のフォルダ
   private static func imageFolder(beside file: URL) -> URL { file.deletingLastPathComponent().appending(path: "images") }
 
-  /// 名前どおりの中身でなければ nil。
+  /// ファイルが無いか、壊れていれば nil。
   private static func image(_ name: String, in folder: URL) -> Data? {
     guard let data = try? Data(contentsOf: folder.appending(path: name)), Store.imageName(for: data) == name else { return nil }
     return data
@@ -87,7 +87,7 @@ public struct Backup: Sendable {
   public func removeUnusedImages() throws {
     let files = FileManager.default, folder = images
     guard files.fileExists(atPath: folder.path) else { return }
-    // 読めない控えがあれば、ここで止めて画像を残す。
+    // 読めない控えがあれば、画像を 1 つも消さない。
     let used = Set(try (list() + [beforeRestore].compactMap(\.self)).flatMap { try Self.decode($0).items.compactMap(\.image) })
     for name in try files.contentsOfDirectory(atPath: folder.path) where !used.contains(name) {
       try files.removeItem(at: folder.appending(path: name))

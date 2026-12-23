@@ -186,7 +186,7 @@ import Testing
   }
 }
 
-/// 画像を読まれた回数を数える。
+/// アプリが画像のデータを読んだ回数を数える。
 private final class ImageReadCounter: NSObject, NSPasteboardItemDataProvider {
   nonisolated(unsafe) var reads = 0
   private let image: Data

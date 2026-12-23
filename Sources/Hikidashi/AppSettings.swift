@@ -12,7 +12,7 @@ final class AppSettings {
   }
 
   private static let megabyte = 1_000_000
-  /// 下限は、1 枚の上限まで残せる大きさ
+  /// 下限は、残せる最大の画像 1 枚分
   private static let imageMegabytesRange = ImageContent.maxByteCount / megabyte...1_000_000
 
   @ObservationIgnored var onChange: () -> Void = {}

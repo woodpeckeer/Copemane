@@ -165,7 +165,7 @@ final class MainModel {
     return parts.filter { !$0.isEmpty }.joined(separator: ", ")
   }
 
-  /// 大きさと同じ名前は、二重に読まない。
+  /// 名前が大きさと同じなら、読み上げは 1 回にする。
   private func spokenLabel(for row: ItemRow, _ image: ItemImage) -> String {
     [
       row.isRegistered ? "" : L10n.text("scope.unregistered"), row.name == image.sizeText ? "" : row.name,

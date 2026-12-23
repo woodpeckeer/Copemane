@@ -18,7 +18,7 @@ final class ItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate {
   private let scroll = FocusRingScrollView()
   private let thumbnailView = ThumbnailView()
   private var isImage = false
-  /// 表示中の行と、名前の位置をそろえる。
+  /// 名前の欄の左端。編集前の行の名前とそろえる。
   var leading = ItemCell.leading
   private var height: CGFloat = 0
   private let bodyUndo = UndoManager()
