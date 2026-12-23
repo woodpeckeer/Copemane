@@ -137,7 +137,7 @@ final class PickerView: NSVisualEffectView, NSSearchFieldDelegate, NSTableViewDa
   }
 }
 
-/// 文字の入力位置に関わらず、操作の対象になる行を強い色で出す。
+/// 選んだ行の色の濃さを、キー入力の対象かどうかに関わらず isStrong で決める行。
 final class EmphasizedRowView: NSTableRowView {
   private let isStrong: Bool
 

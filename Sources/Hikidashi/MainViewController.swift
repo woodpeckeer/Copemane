@@ -1,7 +1,7 @@
 import AppKit
 import HikidashiCore
 
-/// 窓の中身。部品を並べ、キーと状態の変化をつなぐ。
+/// 窓の中身。部品を並べ、キーをモデルに渡し、状態の変化を画面に反映する。
 @MainActor
 final class MainViewController: NSViewController, NSSearchFieldDelegate {
   private static let sidebarWidth: CGFloat = 180
@@ -172,7 +172,7 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
 
   private func selectionDidChange() {
     items.syncSelection()
-    // 入力の位置は検索欄のままなので、選んだ行は自分で読み上げに知らせる。
+    // キー入力の対象は検索欄のままなので、選んだ行は読み上げ機能に通知する。
     if let row = model.selectedRow { announce(model.spokenLabel(for: row)) }
   }
 
@@ -187,15 +187,12 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
   private func editingDidChange() {
     emptyView.refresh()
     refreshFooter()
-    if model.editing == nil {
-      moveFirstResponder()
-    } else {
-      groupList.syncEditing()
-      items.syncEditing()
-    }
+    groupList.syncEditing()
+    items.syncEditing()
+    if model.editing == nil { moveFirstResponder() }
   }
 
-  // MARK: - 入力の位置
+  // MARK: - キー入力の対象
 
   private func focusDidChange() {
     groupList.reload()

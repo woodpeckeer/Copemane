@@ -59,6 +59,24 @@ import Testing
     #expect(try cell().number == 1)
   }
 
+  @Test func editorOpensEveryTime() {
+    let table = controller.items.table
+    for body in ["一", "二"] {
+      let count = model.rows.count
+      model.perform(.newItem)
+      #expect(table.numberOfRows == count + 1)
+      #expect(table.rect(ofRow: 0).height > 40)
+      model.draftBody = body
+      model.perform(.commitEdit)
+    }
+    for _ in 0..<2 {
+      model.perform(.editName)
+      #expect(table.rect(ofRow: model.selectedIndex!).height > 40)
+      model.perform(.commitEdit)
+      #expect(table.rect(ofRow: model.selectedIndex!).height < 40)
+    }
+  }
+
   @Test func rowButtonUsesTheItem() throws {
     try cell().onUse()
     #expect(pasteboard.string(forType: .string) == "中身")

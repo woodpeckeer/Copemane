@@ -61,7 +61,6 @@ extension ItemRow {
 }
 
 extension Array {
-  /// 同じ順位の要素は、元の並びを保つ。
   fileprivate func stableSorted(by isBefore: (Element, Element) -> Bool) -> [Element] {
     enumerated().sorted {
       if isBefore($0.element, $1.element) { return true }

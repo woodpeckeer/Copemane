@@ -31,7 +31,7 @@ public enum RecordResult: Equatable, Sendable {
   case added(Int64), movedToTop(Int64), skipped
 }
 
-/// コピーされた文字を、履歴に載せるかどうかを決めて保存する。
+/// コピーされた文字を履歴に載せるか判断し、載せるものを保存する。
 public struct HistoryRecorder: Sendable {
   /// コピー元のアプリが、残さないでほしい中身に付ける印（https://nspasteboard.org）。
   private static let privateTypes: Set<String> = [

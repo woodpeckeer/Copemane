@@ -1,7 +1,7 @@
 import Foundation
 
 public struct ItemGroup: Identifiable, Equatable, Sendable {
-  /// 履歴。画面では「-」で表す。
+  /// 履歴。グループを選ぶ一覧では「-」と表す。
   public static let unregisteredID: Int64 = 0
   /// 登録済みで、グループを決めていないもの。
   public static let ungroupedID: Int64 = 1

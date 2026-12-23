@@ -28,7 +28,7 @@ public struct Backup: Sendable {
     let file = directory.appending(path: Self.fileName(for: now))
     guard !FileManager.default.fileExists(atPath: file.path) else { return nil }
 
-    // 空の控えを毎日作ると、消えたデータの控えが 7 日で無くなる。
+    // データが消えた後に空の控えを作り続けると、消える前の控えが 7 日で無くなる。
     let contents = try Self.read(from: store)
     guard !contents.items.isEmpty else { return nil }
 

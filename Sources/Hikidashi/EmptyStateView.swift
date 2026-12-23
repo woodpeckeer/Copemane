@@ -55,7 +55,7 @@ final class EmptyStateView: NSStackView {
   }
 }
 
-/// 入力の位置を奪わないボタン。
+/// 押してもキー入力の対象が移らないボタン。
 @MainActor
 final class ActionButton: NSButton {
   private let run: () -> Void

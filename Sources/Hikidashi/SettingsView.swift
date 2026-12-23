@@ -28,7 +28,7 @@ final class SettingsWindowController: NSWindowController {
 
   @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-  /// 控えの一覧とログイン時の起動は外で変わるため、開くたびに画面を作り直す。
+  /// 控えの一覧とログイン時の起動の設定は、画面の外でも変わるため、開くたびに画面を作り直す。
   func show() {
     guard let window else { return }
     if !window.isVisible {

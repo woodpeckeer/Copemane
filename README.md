@@ -12,7 +12,7 @@ Xcode と「Apple Development」の証明書が要る。
 scripts/build-app.sh
 ```
 
-`build/Hikidashi.app` ができる。動いている Hikidashi を終了してから、`/Applications` に置き換える。
+`build/Hikidashi.app` ができる。動いている Hikidashi を終了してから、`/Applications` の Hikidashi を置き換える。
 
 ```bash
 ditto build/Hikidashi.app /Applications/Hikidashi.app
@@ -24,13 +24,13 @@ ditto build/Hikidashi.app /Applications/Hikidashi.app
 
 | キー | 動き |
 |---|---|
-| `⌘1`〜`⌘9` | 見えている上から 1〜9 番目を載せる |
+| `⌘1`〜`⌘9` | 見えている行の上から 1〜9 番目を載せる |
 | `⌘C` | 載せて、窓は開いたままにする |
 | `←` `→` | 左の一覧を移る（検索中は `⌘[` `⌘]`） |
 | `⌘E` | 名前と中身を直す |
-| `⌘G` | グループを選ぶ。履歴の項目は登録になる |
+| `⌘G` | グループを選ぶ。履歴の項目は、グループを選ぶと登録される |
 | `⌘N` / `⇧⌘N` | 項目を作る / グループを作る |
-| `⌘⌫` / `⌘Z` | 削除する / 削除と移動を戻す |
+| `⌘⌫` / `⌘Z` | 削除する / 項目の削除と移動を戻す（グループの削除は戻せない） |
 | `⌥⌘↑` `⌥⌘↓` | 手動の順番を変える |
 | `⇧⌘S` | 並べ替えを切り替える |
 | `⌥⌘⌫` | 直近の履歴を 1 件消す |
@@ -42,7 +42,7 @@ ditto build/Hikidashi.app /Applications/Hikidashi.app
 | 場所 | 中身 |
 |---|---|
 | `~/Library/Application Support/Hikidashi/hikidashi.sqlite` | 登録した項目と履歴。暗号化はしていない |
-| `~/Library/Application Support/Hikidashi/Backups/` | 登録した項目の控え。1 日 1 つ、7 つまで |
+| `~/Library/Application Support/Hikidashi/Backups/` | 登録した項目、グループ、並べ替えの設定の控え。1 日 1 つ、7 つまで |
 
 控えからは、設定画面の「控えから戻す」で戻せる。
 

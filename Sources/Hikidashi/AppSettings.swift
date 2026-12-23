@@ -2,7 +2,7 @@ import Foundation
 import HikidashiCore
 import Observation
 
-/// 設定画面で変える値。変えた時点で保存する。
+/// 記録の設定。変えた時点で保存する。
 @MainActor
 @Observable
 final class AppSettings {

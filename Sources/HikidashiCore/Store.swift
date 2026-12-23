@@ -129,7 +129,7 @@ public final class Store: Sendable {
     }
   }
 
-  /// 削除か移動の前の状態へ戻す。残っている項目は、置き場所だけを戻す。
+  /// 削除か移動の前の状態へ戻す。残っている項目は、名前と中身を変えない。
   public func restore(_ item: Item) throws {
     try queue.write { db in
       let groupExists = try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM itemGroup WHERE id = ?)", arguments: [item.groupID]) ?? false
@@ -220,7 +220,7 @@ public final class Store: Sendable {
 extension Store {
   private static let itemColumns = "id, groupID, name, body, position, useCount, copiedAt"
 
-  /// 日本語と英語の固定の名前。表示の言語を変えても、自作のグループと重ならないようにする。
+  /// 「すべて」「グループなし」「履歴」の日本語名と英語名。表示の言語を変えても、自作のグループと重ならないようにする。
   private static let reservedNames: Set<String> = ["すべて", "all", "グループなし", "no group", "履歴", "history", "-"]
 
   static func item(_ id: Int64, _ db: Database) throws -> Item? {

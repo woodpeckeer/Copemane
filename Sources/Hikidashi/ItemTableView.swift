@@ -72,7 +72,7 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
 
   private var shownEditing: Int64??
 
-  /// 編集の対象が変わったときだけ欄を作り直し、欄の移動では入力の位置だけを移す。
+  /// 編集の対象が変わったときだけ欄を作り直す。
   func syncEditing() {
     guard case .item(let id, let field) = model.editing else {
       shownEditing = nil
@@ -98,7 +98,7 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
     }
   }
 
-  /// 番号のキーで選べる、見えている先頭の行。
+  /// 見えている一番上の行。⌘1 で選ぶ行になる。
   var firstVisibleRow: Int {
     let visible = contentView.bounds
     let first = table.row(at: NSPoint(x: 1, y: visible.minY + 1))
@@ -313,7 +313,7 @@ final class ItemCell: NSTableCellView {
   }
 }
 
-/// クリックでは入力の位置を奪わず、Tab で移したときだけ受け取る一覧。
+/// クリックではキー入力の対象にならず、takeFocus を呼んだときだけ対象になる一覧。
 final class FocusableTableView: NSTableView {
   var menuEntries: (Int) -> [PickerEntry] = { _ in [] }
   private var acceptsFocus = false

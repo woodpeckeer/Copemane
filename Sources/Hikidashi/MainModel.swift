@@ -299,7 +299,7 @@ final class MainModel {
     reload()
   }
 
-  /// 窓を閉じる前と一覧を移る前に、保存できる編集は保存し、できないものは元に戻す。
+  /// ほかの操作に移る前に編集を終える。保存できない内容は捨てる。
   func finishEditingBeforeClosing() {
     guard editing != nil else { return }
     commitEdit()
@@ -381,7 +381,7 @@ final class MainModel {
     moveItem(rows[index].id, toRow: offset > 0 ? index + 2 : index - 1)
   }
 
-  /// 行の間を指す番号の位置へ動かす。
+  /// row 番目の行の前へ動かす。
   func moveItem(_ id: Int64, toRow row: Int) {
     guard canReorder else { return showError("status.manualOnly") }
     attempt { try store.reorder(id, before: rows.indices.contains(row) ? rows[row].id : nil) }

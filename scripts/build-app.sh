@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# テスト用のビルドと同時に動かせるよう、作業場所を分ける。
+# swift test と同時にビルドできるよう、出力先を分ける。
 options=(-c release --scratch-path .build-app)
 swift build "${options[@]}"
 bin=$(swift build "${options[@]}" --show-bin-path)

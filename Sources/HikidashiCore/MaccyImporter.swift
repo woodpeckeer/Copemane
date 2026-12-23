@@ -101,7 +101,7 @@ public struct MaccyImporter: Sendable {
       }
     }
 
-    // 順番に載っていないピンは、末尾に元の順で並べる。
+    // pinOrder に無いピンは、末尾に元の順で並べる。
     let order = pinOrder()
     return pins.enumerated().sorted {
       let left = order.firstIndex(of: $0.element.key) ?? order.count

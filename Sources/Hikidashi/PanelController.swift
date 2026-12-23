@@ -78,7 +78,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     panel.setFrameOrigin(NSPoint(x: area.midX - size.width / 2, y: min(area.midY - size.height / 2 + area.height * 0.08, area.maxY - size.height)))
   }
 
-  /// 窓の外をクリックしたときに閉じる。
+  /// 窓がキー入力の対象から外れたら閉じる。
   func focusLeftPanel() {
     if !controller.isDragging { close() }
   }

@@ -25,7 +25,7 @@ final class ClipboardMonitor {
     lastChangeCount = pasteboard.changeCount
   }
 
-  /// 確認を出さずに読めるか。まだ決まっていないときは、一度読むと macOS が確認を出す。
+  /// 読んでよいか。許可がまだ決まっていないときも読み、macOS に確認を出させる。
   var canRead: Bool {
     pasteboard.accessBehavior == .alwaysAllow || pasteboard.accessBehavior == .default
   }
@@ -49,7 +49,7 @@ final class ClipboardMonitor {
     lastChangeCount = pasteboard.changeCount
     guard canRead else { return }
 
-    // 種類だけで断れるものは、中身を読まない。
+    // 記録しないと分かるものは、中身を読まない。
     let types = Set((pasteboard.types ?? []).map(\.rawValue))
     let source = frontmostApp()
     guard !types.contains(ClipboardWriter.ownType.rawValue),
