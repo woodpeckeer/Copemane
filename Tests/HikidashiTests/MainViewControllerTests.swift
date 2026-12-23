@@ -18,7 +18,7 @@ import Testing
     _ = try store.addItem(name: "名前", body: "中身", to: mail.id)
     _ = try store.addItem(name: "", body: "履歴の文字", to: ItemGroup.unregisteredID)
     model = MainModel(store: store, writer: ClipboardWriter(), pasteboard: pasteboard)
-    panel = PanelController(model: model, defaults: UserDefaults(suiteName: UUID().uuidString)!)
+    panel = PanelController(model: model, defaults: MemoryDefaults())
     model.resetForOpening()
     controller.view.layoutSubtreeIfNeeded()
   }

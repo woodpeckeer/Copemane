@@ -5,7 +5,7 @@ import Testing
 
 @MainActor
 @Suite struct SettingsTests {
-  let defaults = UserDefaults(suiteName: UUID().uuidString)!
+  let defaults = MemoryDefaults()
   let store: Store
   init() throws { store = try Store.inMemory() }
   private func settings() -> AppSettings { AppSettings(defaults: defaults, recorder: HistoryRecorder(store: store)) }

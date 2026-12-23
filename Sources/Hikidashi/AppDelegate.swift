@@ -123,7 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private func updateStatusItem() {
     let isPaused = parts?.settings.rules.isPaused == true
     let description = isPaused ? L10n.text("history.paused") : L10n.text("app.name")
-    statusItem?.button?.image = NSImage(systemSymbolName: "tray.2", accessibilityDescription: description)
+    statusItem?.button?.image = StatusIcon.image(description: description)
     statusItem?.button?.appearsDisabled = isPaused
     statusItem?.button?.toolTip = description
     statusItem?.menu?.items[1].state = isPaused ? .on : .off
