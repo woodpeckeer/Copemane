@@ -1,0 +1,56 @@
+import Foundation
+import Testing
+@testable import HikidashiCore
+
+@Suite final class RecoveryTests {
+  let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+  var path: String { folder.appending(path: "hikidashi.sqlite").path }
+  init() throws { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+  deinit { try? FileManager.default.removeItem(at: folder) }
+
+  private func makeBackup() throws -> URL {
+    let source = try Store.inMemory()
+    _ = try source.addItem(name: "控え", body: "中身", to: ItemGroup.ungroupedID)
+    return try #require(try Backup(directory: folder.appending(path: "Backups")).runIfNeeded(store: source, now: .now))
+  }
+
+  @Test func brokenFileIsNotTouchedWhenOpening() throws {
+    let broken = Data(repeating: 0x41, count: 5000)
+    try broken.write(to: URL(filePath: path))
+    #expect(throws: (any Error).self) { try Store(path: self.path) }
+    #expect(try Data(contentsOf: URL(filePath: path)) == broken)
+  }
+
+  @Test func damagedPageIsDetected() throws {
+    do {
+      let store = try Store(path: path)
+      for i in 0..<300 { _ = try store.addItem(name: "\(i)", body: String(repeating: "あ", count: 200), to: ItemGroup.ungroupedID) }
+      try store.close()
+    }
+    let handle = try FileHandle(forUpdating: URL(filePath: path))
+    try handle.seek(toOffset: 4096 * 10)
+    try handle.write(contentsOf: Data(repeating: 0xFF, count: 4096 * 6))
+    try handle.close()
+    #expect(throws: (any Error).self) { try Store(path: self.path) }
+  }
+
+  @Test func restoringKeepsTheBrokenFile() throws {
+    let broken = Data(repeating: 0x41, count: 5000)
+    try broken.write(to: URL(filePath: path))
+    let store = try Store.replacingBrokenFile(at: path, with: makeBackup(), now: .now)
+    #expect(try store.rows(in: .all, query: "").map(\.name) == ["控え"])
+    let kept = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter { $0.lastPathComponent.contains("broken") }
+    #expect(kept.count == 1)
+    #expect(try Data(contentsOf: kept[0]) == broken)
+  }
+
+  @Test func unreadableBackupLeavesEverythingAsItWas() throws {
+    let broken = Data(repeating: 0x41, count: 5000)
+    try broken.write(to: URL(filePath: path))
+    let bad = folder.appending(path: "bad.json")
+    try Data("{".utf8).write(to: bad)
+    #expect(throws: (any Error).self) { try Store.replacingBrokenFile(at: self.path, with: bad, now: .now) }
+    #expect(try Data(contentsOf: URL(filePath: path)) == broken)
+    #expect(try Set(FileManager.default.contentsOfDirectory(atPath: folder.path)) == ["hikidashi.sqlite", "bad.json"])
+  }
+}

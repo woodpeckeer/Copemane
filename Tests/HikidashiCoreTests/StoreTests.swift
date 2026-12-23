@@ -78,6 +78,17 @@ private let ungrouped = ItemGroup.ungroupedID
     #expect(try store.item(item.id)?.body == "元")
   }
 
+  @Test func nameAndBodyAreSavedTogether() throws {
+    let item = try store.addItem(name: "旧名", body: "旧本文", to: ungrouped)
+    #expect(throws: StoreError.emptyBody) { try store.updateItem(item.id, name: "新名", body: " ") }
+    #expect(try store.item(item.id) == item)
+    try store.updateItem(item.id, name: "新名", body: "新本文")
+    let updated = try store.item(item.id)
+    #expect(updated?.name == "新名")
+    #expect(updated?.body == "新本文")
+    #expect(try store.rows(in: .all, query: "新名\n新本文").count == 1)
+  }
+
   @Test func deleteAndRestoreRoundTrip() throws {
     let first = try store.addItem(name: "1", body: "a", to: ungrouped)
     let second = try store.addItem(name: "2", body: "b", to: ungrouped)

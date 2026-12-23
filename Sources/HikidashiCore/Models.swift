@@ -35,6 +35,19 @@ public struct ItemRow: Identifiable, Equatable, Sendable {
   public let useCount: Int
   public let copiedAt: Date
 
+  public init(
+    id: Int64, groupID: Int64, name: String, preview: String, lineCount: Int, position: Int, useCount: Int, copiedAt: Date
+  ) {
+    self.id = id
+    self.groupID = groupID
+    self.name = name
+    self.preview = preview
+    self.lineCount = lineCount
+    self.position = position
+    self.useCount = useCount
+    self.copiedAt = copiedAt
+  }
+
   public var isRegistered: Bool { groupID != ItemGroup.unregisteredID }
 }
 

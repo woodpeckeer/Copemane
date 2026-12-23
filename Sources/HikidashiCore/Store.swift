@@ -14,6 +14,8 @@ public final class Store: Sendable {
       attributes: [.posixPermissions: 0o700]
     )
     queue = try DatabaseQueue(path: path)
+    let problem = try queue.read { try String.fetchOne($0, sql: "PRAGMA quick_check(1)") }
+    guard problem == "ok" else { throw DatabaseError(resultCode: .SQLITE_CORRUPT, message: problem) }
     try Self.migrator.migrate(queue)
     try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
   }
@@ -83,25 +85,16 @@ public final class Store: Sendable {
   }
 
   public func updateName(_ id: Int64, _ name: String) throws {
-    try queue.write { db in
-      let item = try Self.registeredItem(id, db)
-      let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-      try db.execute(
-        sql: "UPDATE item SET name = ?, searchText = ? WHERE id = ?",
-        arguments: [name, Self.searchText(name: name, body: item.body), id]
-      )
-    }
+    try queue.write { try Self.update(id, name: name, body: nil, $0) }
   }
 
   public func updateBody(_ id: Int64, _ body: String) throws {
-    guard !body.isBlank else { throw StoreError.emptyBody }
-    try queue.write { db in
-      let item = try Self.registeredItem(id, db)
-      try db.execute(
-        sql: "UPDATE item SET body = ?, preview = ?, lineCount = ?, bodyHash = ?, searchText = ? WHERE id = ?",
-        arguments: [body, Self.preview(body), Self.lineCount(body), Self.hash(body), Self.searchText(name: item.name, body: body), id]
-      )
-    }
+    try queue.write { try Self.update(id, name: nil, body: body, $0) }
+  }
+
+  /// 名前と中身を一度に保存する。片方だけが変わった状態を残さない。
+  public func updateItem(_ id: Int64, name: String, body: String) throws {
+    try queue.write { try Self.update(id, name: name, body: body, $0) }
   }
 
   public func move(_ id: Int64, to groupID: Int64, now: Date) throws {
@@ -292,6 +285,17 @@ extension Store {
     )
   }
 
+  private static func update(_ id: Int64, name: String?, body: String?, _ db: Database) throws {
+    let item = try registeredItem(id, db)
+    let name = (name ?? item.name).trimmingCharacters(in: .whitespacesAndNewlines)
+    let body = body ?? item.body
+    guard !body.isBlank else { throw StoreError.emptyBody }
+    try db.execute(
+      sql: "UPDATE item SET name = ?, body = ?, preview = ?, lineCount = ?, bodyHash = ?, searchText = ? WHERE id = ?",
+      arguments: [name, body, preview(body), lineCount(body), hash(body), searchText(name: name, body: body), id]
+    )
+  }
+
   static func groups(_ db: Database) throws -> [ItemGroup] {
     try Row.fetchAll(
       db,
@@ -372,7 +376,7 @@ extension String {
   var isBlank: Bool { allSatisfy(\.isWhitespace) }
 
   /// 大文字と小文字、全角と半角の違いを無くす。「ｶﾞ」と「ガ」のように文字数が違う表記も揃える。
-  var foldedForSearch: String {
+  public var foldedForSearch: String {
     folding(options: [.caseInsensitive, .widthInsensitive], locale: nil).precomposedStringWithCompatibilityMapping
   }
 }
