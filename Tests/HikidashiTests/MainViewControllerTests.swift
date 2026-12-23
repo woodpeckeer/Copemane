@@ -202,6 +202,25 @@ import Testing
     #expect(model.selectedIDs == [ids[1]])
   }
 
+  @Test func movingAfterACopyAnnouncesOnlyTheRow() throws {
+    _ = try addThree()
+    var spoken: [String] = []
+    controller.announce = { spoken.append($0) }
+    model.perform(.copyKeepingOpen)
+    #expect(spoken == [try #require(model.status).text])
+    spoken = []
+    model.perform(.selectNext)
+    #expect(spoken == [model.spokenLabel(for: model.rows[1])])
+  }
+
+  @Test func theNumberOfSelectedRowsIsAnnounced() throws {
+    _ = try addThree()
+    var spoken: [String] = []
+    controller.announce = { spoken.append($0) }
+    model.perform(.extendNext)
+    #expect(spoken == [[model.spokenLabel(for: model.rows[1]), L10n.text("item.selected"), L10n.text("item.manySelected", 2)].joined(separator: ", ")])
+  }
+
   @Test func escapeEndsTheMultipleSelectionBeforeClosing() throws {
     _ = try addThree()
     model.perform(.extendNext)
