@@ -159,10 +159,10 @@ final class MainModel {
   }
 
   func select(scope: ListScope) {
+    clearStatus()
     guard finishEditing() else { return }
     self.scope = scope
     selectedID = nil
-    clearStatus()
     reload()
   }
 
@@ -331,8 +331,10 @@ final class MainModel {
     lastFailure = nil
     commitDraft()
     guard editing != nil else { return true }
-    guard isInvalidInput(lastFailure) else { return false }
+    guard let failure = lastFailure, isInvalidInput(failure) else { return false }
     endEditing()
+    // 名前を入れていたときだけ、捨てたことを知らせる。
+    if !draftName.allSatisfy(\.isWhitespace) { report(failure) }
     return true
   }
 
@@ -374,7 +376,7 @@ final class MainModel {
   }
 
   private func undo() {
-    guard let last = undoStack.popLast() else { return show(L10n.text("status.nothingToUndo")) }
+    guard let last = undoStack.last else { return show(L10n.text("status.nothingToUndo")) }
     let done = attempt {
       switch last {
       case .item(let item):
@@ -387,6 +389,7 @@ final class MainModel {
       }
     }
     guard done else { return }
+    undoStack.removeLast()
     reload()
     show(L10n.text("status.undone"))
   }

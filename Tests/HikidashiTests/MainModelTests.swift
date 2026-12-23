@@ -267,6 +267,27 @@ import Testing
     #expect(try store.rows(in: .group(mail.id), query: "").count == 3)
   }
 
+  @Test func failedUndoCanBeTriedAgain() throws {
+    model.select(scope: .group(mail.id)); model.focus = .groups
+    model.perform(.deleteSelection)
+    let other = try store.addGroup(name: mail.name, icon: "tray")
+    model.perform(.undo)
+    #expect(model.status?.isError == true)
+    try store.deleteGroup(other.id)
+    model.perform(.undo)
+    #expect(model.groups == [mail])
+  }
+
+  @Test func leavingWithOnlyANameTellsThatItIsNotSaved() {
+    model.perform(.newItem)
+    model.draftName = "名前だけ"
+    #expect(model.finishEditing())
+    #expect(model.status?.text == L10n.text("status.emptyBody"))
+    model.perform(.newItem)
+    model.select(scope: .history)
+    #expect(model.status == nil)
+  }
+
   @Test func undoAfterMovingWhileSearching() {
     model.setQuery("一")
     #expect(!model.undoesItemsFirst)

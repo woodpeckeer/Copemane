@@ -67,7 +67,7 @@ public struct Backup: Sendable {
   public func restoreKeepingCurrent(_ file: URL, into store: Store) throws {
     let contents = try Self.decode(file)
     let current = try Self.read(from: store)
-    if !current.items.isEmpty { try write(current, to: beforeRestoreFile) }
+    if !current.items.isEmpty || !current.groups.isEmpty { try write(current, to: beforeRestoreFile) }
     try Self.replace(with: contents, in: store)
   }
 
