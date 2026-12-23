@@ -64,4 +64,9 @@ open -n build/Hikidashi.app --args -dataFolder "$(mktemp -d)"
 
 試している間にコピーした文字も、試験用の場所に記録する。
 
-アイコンを描き直すときは `scripts/make-icon.swift` を使う。
+アイコンの絵は `scripts/make-icon.swift` で描く。直したら、次の 2 行で `Resources/AppIcon.icns` に書き出す。
+
+```bash
+swift scripts/make-icon.swift /tmp/AppIcon.iconset
+iconutil -c icns /tmp/AppIcon.iconset -o Resources/AppIcon.icns
+```
