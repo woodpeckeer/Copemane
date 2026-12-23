@@ -112,7 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       .separator(),
       NSMenuItem(title: L10n.text("menu.settings"), action: #selector(openSettings), keyEquivalent: ""),
       .separator(),
-      NSMenuItem(title: L10n.text("menu.quit"), action: #selector(quit), keyEquivalent: ""),
+      NSMenuItem(title: L10n.text("menu.quit"), action: #selector(quit), keyEquivalent: "q"),
     ]
     for menuItem in menu.items { menuItem.target = self }
     item.menu = menu

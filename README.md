@@ -36,6 +36,7 @@ ditto build/Hikidashi.app /Applications/Hikidashi.app
 | `⌥⌘⌫` | 直近の履歴を 1 件消す |
 | `⌘K` | 使える操作の一覧を出す |
 | `⌘,` | 設定を開く |
+| `⌘Q` | Hikidashi を終了する（コピーの記録も止まる） |
 
 ## データの場所
 

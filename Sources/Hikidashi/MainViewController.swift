@@ -18,7 +18,7 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
 
   private let sortButton = NSPopUpButton()
   private let statusIcon = NSImageView()
-  private let statusLabel = NSTextField(labelWithString: "")
+  let statusLabel = NSTextField(labelWithString: "")
   private let noticeIcon = NSImageView()
   private let noticeLabel = NSTextField(labelWithString: "")
   private let picker = PickerView()

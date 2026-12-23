@@ -1,12 +1,13 @@
 import AppKit
 
-/// 画面には出ないが、⌘C、⌘V、⌘W などを効かせるために要るメニュー。
+/// 画面には出ないが、⌘C、⌘V、⌘Q などを効かせるために要るメニュー。
 @MainActor
 enum MainMenu {
   static func make(target: AnyObject, openSettings: Selector) -> NSMenu {
     let app = NSMenu(title: L10n.text("app.name"))
     app.addItem(withTitle: L10n.text("menu.settings"), action: openSettings, keyEquivalent: ",").target = target
     app.addItem(withTitle: L10n.text("menu.close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+    app.addItem(withTitle: L10n.text("menu.quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
     let edit = NSMenu(title: L10n.text("menu.edit"))
     edit.addItem(withTitle: L10n.text("menu.undo"), action: Selector(("undo:")), keyEquivalent: "z")
