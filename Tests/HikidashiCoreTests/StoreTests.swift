@@ -92,7 +92,7 @@ private let ungrouped = ItemGroup.ungroupedID
   @Test func deleteAndRestoreRoundTrip() throws {
     let first = try store.addItem(name: "1", body: "a", to: ungrouped)
     let second = try store.addItem(name: "2", body: "b", to: ungrouped)
-    try store.countUse(first.id)
+    try store.countUse([first.id])
     let before = try store.item(first.id)
     let deleted = try store.delete([first.id])
     #expect(try store.item(first.id) == nil)
@@ -214,6 +214,15 @@ private let ungrouped = ItemGroup.ungroupedID
   }
 
   // MARK: - 名前の無い項目
+
+  @Test func undoingARegistrationKeepsTheEditedBodySearchable() throws {
+    let id = try store.addItem(name: "", body: "abc", to: ItemGroup.unregisteredID).id
+    let before = try store.move([id], to: ItemGroup.ungroupedID, now: .now)
+    try store.updateBody(id, "xyz")
+    try store.restore(before)
+    #expect(try store.rows(in: .history, query: "xyz").map(\.id) == [id])
+    #expect(try store.rows(in: .history, query: "abc").isEmpty)
+  }
 
   @Test func registeredItemsGetTheirNameFromTheBody() throws {
     let added = try store.addItem(name: " ", body: "\n  1 行目 \n2 行目", to: ungrouped)

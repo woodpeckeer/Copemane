@@ -34,7 +34,7 @@ private let ungrouped = ItemGroup.ungroupedID
     for (name, group) in [("b", mail.id), ("a", ungrouped), ("c", mail.id), ("0", ungrouped)] { _ = try store.addItem(name: name, body: name, to: group) }
     try store.setSortMode(.name, for: .all)
     #expect(try names(.all) == ["b", "c", "0", "a"])
-    try store.countUse(try #require(try store.rows(in: .all, query: "c").first).id)
+    try store.countUse([try #require(try store.rows(in: .all, query: "c").first).id])
     try store.setSortMode(.mostUsed, for: .all)
     #expect(try names(.all) == ["c", "b", "a", "0"])
   }
@@ -55,7 +55,7 @@ private let ungrouped = ItemGroup.ungroupedID
 
   @Test func mostUsedSort() throws {
     let ids = try ["a", "b", "c"].map { try store.addItem(name: $0, body: $0, to: ungrouped).id }
-    try store.countUse(ids[2]); try store.countUse(ids[2]); try store.countUse(ids[1])
+    try store.countUse([ids[2]]); try store.countUse([ids[2]]); try store.countUse([ids[1]])
     try store.setSortMode(.mostUsed, for: .group(ungrouped))
     #expect(try names(.group(ungrouped)) == ["c", "b", "a"])
   }

@@ -67,6 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     model.canReadClipboard = { monitor.canRead }
     model.checkClipboard = { monitor.check() }
     model.isRecordingPaused = { settings.rules.isPaused }
+    model.historyLimit = { settings.rules.limit }
     model.onTogglePause = { [weak self] in self?.togglePause() }
     model.onOpenSettings = { [weak self] in self?.openSettings() }
     model.onQuit = { NSApp.terminate(nil) }

@@ -50,6 +50,7 @@ final class MainModel {
   /// まだ検知していないコピーを、履歴に載せる。
   var checkClipboard: () -> Void = {}
   var isRecordingPaused: () -> Bool = { false }
+  var historyLimit: () -> Int = { .max }
   var onTogglePause: () -> Void = {}
   /// 欄に見えている文字を、draftName と draftBody に入れる。
   var readDraft: () -> Void = {}
@@ -322,19 +323,18 @@ final class MainModel {
     let ids = selectedRows.map(\.id)
     guard !ids.isEmpty else { return false }
     return attempt {
-      let bodies = try ids.map { id in
-        guard let item = try store.item(id) else { throw StoreError.notFound }
-        return item.body
-      }
-      writer.write(Self.joined(bodies), to: pasteboard)
+      writer.write(Self.joined(try store.items(ids).map(\.body)), to: pasteboard)
       // クリップボードには載せ終えているため、使った回数の保存に失敗しても成功とする。
-      for id in ids { try? store.countUse(id) }
+      try? store.countUse(ids)
     }
   }
 
   /// 改行でつなぐ。改行で終わる中身の後には、改行を重ねない。
   private static func joined(_ bodies: [String]) -> String {
-    bodies.dropFirst().reduce(bodies.first ?? "") { $0 + ($0.hasSuffix("\n") ? "" : "\n") + $1 }
+    bodies.dropFirst().reduce(into: bodies.first ?? "") { text, body in
+      if text.last?.isNewline != true { text += "\n" }
+      text += body
+    }
   }
 
   // MARK: - 項目の編集
@@ -453,6 +453,9 @@ final class MainModel {
 
   func move(rowIDs: [Int64], to groupID: Int64) {
     let ids = rows.filter { rowIDs.contains($0.id) && $0.groupID != groupID }.map(\.id)
+    let limit = historyLimit()
+    // 超えた分は、次のコピーで履歴から消える。
+    if groupID == ItemGroup.unregisteredID, ids.count > limit { return showError("status.historyLimit", limit) }
     guard !ids.isEmpty, attempt({ remember(.items(try store.move(ids, to: groupID, now: .now))) }) else { return }
     let staysVisible = scope == .all && groupID != ItemGroup.unregisteredID
     if staysVisible { reload() } else { selectNeighbor(of: ids) }
@@ -598,8 +601,8 @@ final class MainModel {
     onStatusChange()
   }
 
-  private func showError(_ key: String) {
-    status = Status(text: L10n.text(key), isError: true)
+  private func showError(_ key: String, _ number: Int? = nil) {
+    status = Status(text: number.map { L10n.text(key, $0) } ?? L10n.text(key), isError: true)
     onStatusChange()
   }
 
