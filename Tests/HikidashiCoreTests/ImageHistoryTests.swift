@@ -153,6 +153,35 @@ import Testing
     #expect(try store.rows(in: .all, query: query).map(\.name) == ["構成図"])
   }
 
+  @Test(arguments: [("a", 1), ("30", 1), ("99", 0)])
+  func shortQueriesAlsoMatchTheSize(query: String, count: Int) throws {
+    try store.addImage(TestImage.content(width: 30), name: "図", to: ItemGroup.ungroupedID)
+    #expect(try store.rows(in: .all, query: query).count == count)
+  }
+
+  @Test func removingTheLatestDeletesTheImage() throws {
+    try record(TestImage.content(width: 30), at: 1)
+    try record(TestImage.content(width: 40), at: 2)
+    #expect(try recorder.removeLatest() != nil)
+    #expect(try historySizes == [30])
+    #expect(try store.queue.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM itemImage") } == 1)
+  }
+
+  @Test func deletedImageDoesNotStayInTheFile() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let store = try Store(path: folder.appending(path: "data.sqlite").path)
+    let image = ImageContent(png: Data((0..<200_000).map { UInt8(truncatingIfNeeded: $0 &* 31 >> 3) }), thumbnail: Data(), width: 30, height: 20)
+    let part = image.png.subdata(in: 100_000..<100_040)
+    func remains() throws -> Bool {
+      try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).contains { try Data(contentsOf: $0).range(of: part) != nil }
+    }
+    let id = try store.addImage(image, name: "図", to: ItemGroup.ungroupedID).id
+    #expect(try remains())
+    try store.delete([id])
+    #expect(try !remains())
+  }
+
   @Test func imagesAreSortedByNameWithText() throws {
     try store.addItem(name: "C", body: "文字", to: ItemGroup.ungroupedID)
     try store.addImage(TestImage.content(width: 30), name: "B", to: ItemGroup.ungroupedID)
@@ -206,5 +235,27 @@ import Testing
     let row = try #require(try old.rows(in: .all, query: "").first)
     #expect(row.name == "前の中身")
     #expect(row.image == nil)
+  }
+
+  @Test func dataFromTheVersionJustBeforeImagesIsKept() throws {
+    let queue = try DatabaseQueue()
+    try Store.migrator.migrate(queue, upTo: "名前の無い項目に名前を付ける")
+    try queue.write { db in
+      try db.execute(sql: "INSERT INTO itemGroup (id, name, icon, position) VALUES (10, '仕事', 'tray', 0)")
+      for (group, name, position) in [(10, "二", 1), (10, "一", 0), (1, "分類なし", 0), (ItemGroup.unregisteredID, "", 0)] {
+        try db.execute(
+          sql: """
+            INSERT INTO item (groupID, name, position, useCount, copiedAt, lineCount, bodyHash, preview, searchText, body)
+            VALUES (?, ?, ?, 3, 0, 1, ?, ?, ?, ?)
+            """,
+          arguments: [group, name, position, Data("\(group)\(position)".utf8), name + "の値", name + "の値", name + "の値"])
+      }
+    }
+    let new = try Store(queue: queue)
+    #expect(try new.groups().map(\.name) == ["仕事"])
+    #expect(try new.rows(in: .group(10), query: "").map(\.name) == ["一", "二"])
+    #expect(try new.rows(in: .group(ItemGroup.ungroupedID), query: "").map(\.preview) == ["分類なしの値"])
+    #expect(try new.rows(in: .history, query: "").map(\.preview) == ["の値"])
+    #expect(try new.rows(in: .all, query: "").allSatisfy { $0.useCount == 3 && $0.image == nil })
   }
 }

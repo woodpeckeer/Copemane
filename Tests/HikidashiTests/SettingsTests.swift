@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import SwiftUI
 @testable import HikidashiCore
 import Testing
 @testable import Hikidashi
@@ -56,6 +57,87 @@ import Testing
     settings().imageMegabytes = 12
     #expect(try store.rows(in: .history, query: "").map { $0.image?.width } == [12, 11])
   }
+
+  @Test(arguments: [("500", "600"), ("200", "300")])
+  func historyIsKeptWhileTypingALimit(current: String, new: String) throws {
+    let settings = try settingsWithHistory()
+    let window = settingsWindow(settings)
+    let field = try #require(fields(in: window.contentView!).first { $0.stringValue == current })
+    window.makeFirstResponder(field)
+    let editor = try #require(field.currentEditor() as? NSTextView)
+    editor.selectAll(nil)
+    editor.insertText("", replacementRange: editor.selectedRange())
+    wait()
+    for character in new {
+      editor.insertText(String(character), replacementRange: editor.selectedRange())
+      wait()
+      #expect(try store.rows(in: .history, query: "").count == 10)
+    }
+    window.close()
+    wait()
+    #expect(try store.rows(in: .history, query: "").count == 10)
+    #expect([settings.rules.limit, settings.imageMegabytes].contains(Int(new)!))
+  }
+
+  @Test func loweredLimitsApplyWhenTheFieldIsLeft() throws {
+    let settings = try settingsWithHistory()
+    let window = settingsWindow(settings)
+    for (current, new) in [("500", "12"), ("200", "3")] {
+      let field = try #require(fields(in: window.contentView!).first { $0.stringValue == current })
+      window.makeFirstResponder(field)
+      let editor = try #require(field.currentEditor() as? NSTextView)
+      editor.selectAll(nil)
+      editor.insertText(new, replacementRange: editor.selectedRange())
+      wait()
+      window.makeFirstResponder(nil)
+      wait()
+    }
+    #expect(settings.imageMegabytes == 12)
+    #expect(settings.rules.limit == 3)
+    #expect(try store.rows(in: .history, query: "").count == 3)
+  }
+
+  @Test(arguments: [("", #selector(NSResponder.insertNewline)), ("3", #selector(NSResponder.cancelOperation))])
+  func anEmptyOrCancelledLimitIsNotApplied(typed: String, key: Selector) throws {
+    let settings = try settingsWithHistory()
+    let window = settingsWindow(settings)
+    let field = try #require(fields(in: window.contentView!).first { $0.stringValue == "200" })
+    window.makeFirstResponder(field)
+    let editor = try #require(field.currentEditor() as? NSTextView)
+    editor.selectAll(nil)
+    editor.insertText(typed, replacementRange: editor.selectedRange())
+    wait()
+    editor.doCommand(by: key)
+    wait()
+    window.close()
+    wait()
+    #expect(settings.rules.limit == 200)
+    #expect(field.stringValue == "200")
+    #expect(try store.rows(in: .history, query: "").count == 10)
+  }
+
+  /// 画像 5 枚（各 6 MB）と文字 5 件の履歴
+  private func settingsWithHistory() throws -> AppSettings {
+    for i in 0..<5 {
+      let image = ImageContent(png: Data(repeating: UInt8(i), count: 6_000_000), thumbnail: Data(), width: 10 + i, height: 10)
+      try store.addImage(image, name: "", to: ItemGroup.unregisteredID, now: .now + Double(i))
+      try store.addItem(name: "", body: "\(i)", to: ItemGroup.unregisteredID, now: .now - 100 + Double(i))
+    }
+    return settings()
+  }
+  private func settingsWindow(_ settings: AppSettings) -> NSWindow {
+    let actions = SettingsActions(importFromMaccy: {}, backups: { [] }, restore: { _ in }, showFiles: {})
+    let window = EscapableWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentViewController = NSHostingController(rootView: SettingsView(settings: settings, actions: actions))
+    wait()
+    return window
+  }
+  private func fields(in view: NSView) -> [NSTextField] {
+    if let field = view as? NSTextField, field.isEditable { return [field] }
+    return view.subviews.flatMap(fields)
+  }
+  private func wait() { RunLoop.main.run(until: .now + 0.2) }
 
   @Test func secondInstanceCannotTakeTheLock() throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)

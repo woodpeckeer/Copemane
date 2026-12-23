@@ -154,6 +154,40 @@ import Testing
     #expect(try store.item(id)?.name == "構成図")
   }
 
+  @Test func textCanBeEditedAfterAnImage() throws {
+    let id = try register()
+    let text = try store.addItem(name: "文", body: "文字", to: ItemGroup.ungroupedID).id
+    model.reload()
+    func editorHeight(_ id: Int64) throws -> CGFloat {
+      model.select(rowID: id)
+      model.perform(.editName)
+      controller.view.layoutSubtreeIfNeeded()
+      return controller.items.table.rect(ofRow: try #require(controller.items.tableRow(for: id))).height
+    }
+    let before = try editorHeight(text)
+    model.perform(.cancelEdit)
+    _ = try editorHeight(id)
+    #expect(controller.items.editor.bodyView.isHiddenOrHasHiddenAncestor)
+    model.perform(.cancelEdit)
+    #expect(try editorHeight(text) == before)
+    #expect(!controller.items.editor.bodyView.isHiddenOrHasHiddenAncestor)
+    #expect(controller.items.editor.bodyView.string == "文字")
+  }
+
+  @Test func clickingTheImageDoesNotEditTheValue() throws {
+    try register()
+    controller.view.layoutSubtreeIfNeeded()
+    let table = controller.items.table
+    let row = try #require(controller.items.tableRow(for: model.rows[0].id))
+    let cell = try #require(table.view(atColumn: 0, row: row, makeIfNecessary: true) as? ItemCell)
+    cell.layoutSubtreeIfNeeded()
+    for x in stride(from: CGFloat(5), to: cell.bounds.width, by: 20) {
+      controller.items.handleClick(row: row, at: table.convert(NSPoint(x: x, y: cell.bounds.midY), from: cell))
+      #expect(model.editing == nil || model.editing == .item(model.rows[0].id, .name))
+      model.perform(.cancelEdit)
+    }
+  }
+
   // MARK: - 取り消し
 
   @Test func oldImageDeletionsAreForgottenOverTheLimit() throws {
