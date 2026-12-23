@@ -116,7 +116,7 @@ import Testing
     #expect(try store.rows(in: .history, query: "").count == 10)
   }
 
-  /// 画像 5 枚（各 6 MB）と文字 5 件の履歴
+  /// 6 MB の画像 5 枚と、文字 5 件の履歴
   private func settingsWithHistory() throws -> AppSettings {
     for i in 0..<5 {
       let image = ImageContent(png: Data(repeating: UInt8(i), count: 6_000_000), thumbnail: Data(), width: 10 + i, height: 10)

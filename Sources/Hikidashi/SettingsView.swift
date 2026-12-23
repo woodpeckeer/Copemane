@@ -50,7 +50,7 @@ final class EscapableWindow: NSWindow {
   }
 }
 
-/// 上限の入力欄。途中の値で履歴を消さないよう、入力を終えたときに反映する。
+/// 上限の入力欄。入力を終えたときに反映する。
 private struct LimitField: View {
   let title: String
   @Binding var value: Int
