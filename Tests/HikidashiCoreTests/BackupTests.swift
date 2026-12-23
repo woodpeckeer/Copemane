@@ -131,6 +131,17 @@ import Testing
     #expect(try other.groups().map(\.name) == ["空のグループ"])
   }
 
+  @Test func emptyGroupsDoNotReplaceEarlierItems() throws {
+    try fill(store)
+    let file = try #require(try backup.runIfNeeded(store: store, now: start))
+    try backup.restoreKeepingCurrent(file, into: store)
+    let earlier = try Data(contentsOf: #require(backup.beforeRestore))
+    let other = try Store.inMemory()
+    _ = try other.addGroup(name: "空のグループ", icon: "tray")
+    try backup.restoreKeepingCurrent(file, into: other)
+    #expect(try Data(contentsOf: #require(backup.beforeRestore)) == earlier)
+  }
+
   @Test func restoringIntoEmptyDataKeepsTheEarlierFile() throws {
     try fill(store)
     let file = try #require(try backup.runIfNeeded(store: store, now: start))

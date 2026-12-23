@@ -167,10 +167,10 @@ final class GroupListView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
     model.beginRenamingGroup()
   }
 
-  private func menuEntries(_ row: Int) -> [PickerEntry] {
+  func menuEntries(_ row: Int) -> [PickerEntry] {
     guard entries.indices.contains(row), case .scope(let scope) = entries[row] else { return [] }
-    guard model.finishEditing() else { return [] }
     if scope != model.scope { model.select(scope: scope) }
+    guard model.finishEditing() else { return [] }
     model.focus = .groups
     return model.actionEntries()
   }
