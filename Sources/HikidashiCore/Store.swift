@@ -1,0 +1,378 @@
+import CryptoKit
+import Foundation
+import GRDB
+
+/// 項目とグループを 1 つの SQLite ファイルに保存する。
+public final class Store: Sendable {
+  let queue: DatabaseQueue
+
+  public init(path: String) throws {
+    let files = FileManager.default
+    try files.createDirectory(
+      atPath: (path as NSString).deletingLastPathComponent,
+      withIntermediateDirectories: true,
+      attributes: [.posixPermissions: 0o700]
+    )
+    queue = try DatabaseQueue(path: path)
+    try Self.migrator.migrate(queue)
+    try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
+  }
+
+  private init(queue: DatabaseQueue) throws {
+    self.queue = queue
+    try Self.migrator.migrate(queue)
+  }
+
+  public static func inMemory() throws -> Store {
+    try Store(queue: DatabaseQueue())
+  }
+
+  // MARK: - 保存の形
+
+  private static var migrator: DatabaseMigrator {
+    var migrator = DatabaseMigrator()
+    migrator.registerMigration("最初の形") { db in
+      try db.create(table: "itemGroup") { t in
+        t.autoIncrementedPrimaryKey("id")
+        t.column("name", .text).notNull()
+        t.column("icon", .text).notNull()
+        t.column("position", .integer).notNull()
+      }
+      // 固定のグループの名前は画面の言語で決まるため、空で入れる。
+      for id in [ItemGroup.unregisteredID, ItemGroup.ungroupedID] {
+        try db.execute(sql: "INSERT INTO itemGroup (id, name, icon, position) VALUES (?, '', '', 0)", arguments: [id])
+      }
+
+      // body は大きくなりうるので最後に置き、一覧を読むときに飛ばせるようにする。
+      try db.create(table: "item") { t in
+        t.autoIncrementedPrimaryKey("id")
+        t.column("groupID", .integer).notNull().references("itemGroup")
+        t.column("name", .text).notNull()
+        t.column("position", .integer).notNull()
+        t.column("useCount", .integer).notNull()
+        t.column("copiedAt", .double).notNull()
+        t.column("lineCount", .integer).notNull()
+        t.column("bodyHash", .blob).notNull().indexed()
+        t.column("preview", .text).notNull()
+        t.column("searchText", .text).notNull()
+        t.column("body", .text).notNull()
+      }
+      try db.create(index: "itemByGroup", on: "item", columns: ["groupID", "position"])
+
+      try db.create(table: "scopeSort") { t in
+        t.primaryKey("scope", .text)
+        t.column("mode", .text).notNull()
+      }
+    }
+    return migrator
+  }
+
+  // MARK: - 項目
+
+  public func item(_ id: Int64) throws -> Item? {
+    try queue.read { try Self.item(id, $0) }
+  }
+
+  public func items(withSameBodyAs body: String) throws -> [Item] {
+    try queue.read { try Self.items(withSameBodyAs: body, $0) }
+  }
+
+  @discardableResult
+  public func addItem(name: String, body: String, to groupID: Int64, now: Date = .now) throws -> Item {
+    try queue.write { try Self.insert(name: name, body: body, groupID: groupID, now: now, $0) }
+  }
+
+  public func updateName(_ id: Int64, _ name: String) throws {
+    try queue.write { db in
+      let item = try Self.registeredItem(id, db)
+      let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+      try db.execute(
+        sql: "UPDATE item SET name = ?, searchText = ? WHERE id = ?",
+        arguments: [name, Self.searchText(name: name, body: item.body), id]
+      )
+    }
+  }
+
+  public func updateBody(_ id: Int64, _ body: String) throws {
+    guard !body.isBlank else { throw StoreError.emptyBody }
+    try queue.write { db in
+      let item = try Self.registeredItem(id, db)
+      try db.execute(
+        sql: "UPDATE item SET body = ?, preview = ?, lineCount = ?, bodyHash = ?, searchText = ? WHERE id = ?",
+        arguments: [body, Self.preview(body), Self.lineCount(body), Self.hash(body), Self.searchText(name: item.name, body: body), id]
+      )
+    }
+  }
+
+  public func move(_ id: Int64, to groupID: Int64, now: Date) throws {
+    try queue.write { db in
+      let item = try Self.existingItem(id, db)
+      guard item.groupID != groupID else { return }
+      let copiedAt = groupID == ItemGroup.unregisteredID ? now : item.copiedAt
+      try db.execute(
+        sql: "UPDATE item SET groupID = ?, position = ?, copiedAt = ? WHERE id = ?",
+        arguments: [groupID, Self.nextPosition(in: groupID, db), copiedAt.timeIntervalSince1970, id]
+      )
+    }
+  }
+
+  /// 同じグループの中で、otherID の前へ動かす。nil なら末尾へ動かす。
+  public func reorder(_ id: Int64, before otherID: Int64?) throws {
+    try queue.write { db in
+      let item = try Self.registeredItem(id, db)
+      let ids = try Int64.fetchAll(db, sql: "SELECT id FROM item WHERE groupID = ? ORDER BY position, id", arguments: [item.groupID])
+      for (position, id) in Self.moving(id, before: otherID, in: ids).enumerated() {
+        try db.execute(sql: "UPDATE item SET position = ? WHERE id = ?", arguments: [position, id])
+      }
+    }
+  }
+
+  @discardableResult
+  public func delete(_ id: Int64) throws -> Item {
+    try queue.write { db in
+      let item = try Self.existingItem(id, db)
+      try db.execute(sql: "DELETE FROM item WHERE id = ?", arguments: [id])
+      return item
+    }
+  }
+
+  /// 削除か移動の前の状態へ戻す。残っている項目は、置き場所だけを戻す。
+  public func restore(_ item: Item) throws {
+    try queue.write { db in
+      let groupExists = try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM itemGroup WHERE id = ?)", arguments: [item.groupID]) ?? false
+      let groupID = groupExists ? item.groupID : ItemGroup.ungroupedID
+      let position = groupExists ? item.position : try Self.nextPosition(in: groupID, db)
+      if try Self.item(item.id, db) == nil {
+        try Self.insert(item, groupID: groupID, position: position, db)
+      } else {
+        try db.execute(
+          sql: "UPDATE item SET groupID = ?, position = ?, copiedAt = ? WHERE id = ?",
+          arguments: [groupID, position, item.copiedAt.timeIntervalSince1970, item.id]
+        )
+      }
+    }
+  }
+
+  public func countUse(_ id: Int64) throws {
+    try queue.write { try $0.execute(sql: "UPDATE item SET useCount = useCount + 1 WHERE id = ?", arguments: [id]) }
+  }
+
+  // MARK: - グループ
+
+  /// 自分で作ったグループだけを、並び順に返す。
+  public func groups() throws -> [ItemGroup] {
+    try queue.read { try Self.groups($0) }
+  }
+
+  @discardableResult
+  public func addGroup(name: String, icon: String) throws -> ItemGroup {
+    try queue.write { try Self.addGroup(name: name, icon: icon, $0) }
+  }
+
+  public func renameGroup(_ id: Int64, _ name: String) throws {
+    try Self.requireUserGroup(id)
+    try queue.write { db in
+      let name = try Self.validGroupName(name, except: id, db)
+      try db.execute(sql: "UPDATE itemGroup SET name = ? WHERE id = ?", arguments: [name, id])
+    }
+  }
+
+  public func setGroupIcon(_ id: Int64, _ icon: String) throws {
+    try Self.requireUserGroup(id)
+    try queue.write { try $0.execute(sql: "UPDATE itemGroup SET icon = ? WHERE id = ?", arguments: [icon, id]) }
+  }
+
+  public func reorderGroup(_ id: Int64, before otherID: Int64?) throws {
+    try Self.requireUserGroup(id)
+    try queue.write { db in
+      let ids = try Self.groups(db).map(\.id)
+      for (position, id) in Self.moving(id, before: otherID, in: ids).enumerated() {
+        try db.execute(sql: "UPDATE itemGroup SET position = ? WHERE id = ?", arguments: [position, id])
+      }
+    }
+  }
+
+  /// グループを消し、中の項目を「グループなし」の末尾へ移す。
+  public func deleteGroup(_ id: Int64) throws {
+    try Self.requireUserGroup(id)
+    try queue.write { db in
+      let base = try Self.nextPosition(in: ItemGroup.ungroupedID, db)
+      let ids = try Int64.fetchAll(db, sql: "SELECT id FROM item WHERE groupID = ? ORDER BY position, id", arguments: [id])
+      for (offset, itemID) in ids.enumerated() {
+        try db.execute(
+          sql: "UPDATE item SET groupID = ?, position = ? WHERE id = ?",
+          arguments: [ItemGroup.ungroupedID, base + offset, itemID]
+        )
+      }
+      try db.execute(sql: "DELETE FROM scopeSort WHERE scope = ?", arguments: [ListScope.group(id).key])
+      try db.execute(sql: "DELETE FROM itemGroup WHERE id = ?", arguments: [id])
+    }
+  }
+
+  // MARK: - 並べ替えの設定
+
+  public func sortMode(_ scope: ListScope) throws -> SortMode {
+    try queue.read { try Self.sortMode(scope, $0) }
+  }
+
+  public func setSortMode(_ mode: SortMode, for scope: ListScope) throws {
+    try queue.write {
+      try $0.execute(sql: "INSERT OR REPLACE INTO scopeSort (scope, mode) VALUES (?, ?)", arguments: [scope.key, mode.rawValue])
+    }
+  }
+}
+
+// MARK: - 1 つのトランザクションの中で使う処理
+
+extension Store {
+  private static let itemColumns = "id, groupID, name, body, position, useCount, copiedAt"
+
+  /// 日本語と英語の固定の名前。表示の言語を変えても、自作のグループと重ならないようにする。
+  private static let reservedNames: Set<String> = ["すべて", "all", "グループなし", "no group", "履歴", "history", "-"]
+
+  static func item(_ id: Int64, _ db: Database) throws -> Item? {
+    try Row.fetchOne(db, sql: "SELECT \(itemColumns) FROM item WHERE id = ?", arguments: [id]).map(Item.init(row:))
+  }
+
+  static func items(withSameBodyAs body: String, _ db: Database) throws -> [Item] {
+    try Row.fetchAll(db, sql: "SELECT \(itemColumns) FROM item WHERE bodyHash = ? ORDER BY id", arguments: [hash(body)])
+      .map(Item.init(row:))
+  }
+
+  static func registeredItems(_ db: Database) throws -> [Item] {
+    try Row.fetchAll(
+      db,
+      sql: "SELECT \(itemColumns) FROM item WHERE groupID <> ? ORDER BY groupID, position, id",
+      arguments: [ItemGroup.unregisteredID]
+    ).map(Item.init(row:))
+  }
+
+  static func existingItem(_ id: Int64, _ db: Database) throws -> Item {
+    guard let item = try item(id, db) else { throw StoreError.notFound }
+    return item
+  }
+
+  static func registeredItem(_ id: Int64, _ db: Database) throws -> Item {
+    let item = try existingItem(id, db)
+    guard item.groupID != ItemGroup.unregisteredID else { throw StoreError.unregisteredItem }
+    return item
+  }
+
+  @discardableResult
+  static func insert(name: String, body: String, groupID: Int64, now: Date, _ db: Database) throws -> Item {
+    guard !body.isBlank else { throw StoreError.emptyBody }
+    let position = try nextPosition(in: groupID, db)
+    let item = Item(
+      id: 0, groupID: groupID, name: name.trimmingCharacters(in: .whitespacesAndNewlines), body: body,
+      position: position, useCount: 0, copiedAt: now
+    )
+    try insert(item, id: nil, groupID: groupID, position: position, db)
+    return try existingItem(db.lastInsertedRowID, db)
+  }
+
+  /// 番号を新しく振り、ほかの値はそのまま入れる。
+  static func insertNew(_ item: Item, _ db: Database) throws {
+    try insert(item, id: nil, groupID: item.groupID, position: item.position, db)
+  }
+
+  static func insert(_ item: Item, groupID: Int64, position: Int, _ db: Database) throws {
+    try insert(item, id: item.id, groupID: groupID, position: position, db)
+  }
+
+  private static func insert(_ item: Item, id: Int64?, groupID: Int64, position: Int, _ db: Database) throws {
+    try db.execute(
+      sql: """
+        INSERT INTO item (id, groupID, name, position, useCount, copiedAt, lineCount, bodyHash, preview, searchText, body)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+      arguments: [
+        id, groupID, item.name, position, item.useCount, item.copiedAt.timeIntervalSince1970,
+        lineCount(item.body), hash(item.body), preview(item.body), searchText(name: item.name, body: item.body), item.body,
+      ]
+    )
+  }
+
+  static func groups(_ db: Database) throws -> [ItemGroup] {
+    try Row.fetchAll(
+      db,
+      sql: "SELECT id, name, icon, position FROM itemGroup WHERE id NOT IN (?, ?) ORDER BY position, id",
+      arguments: [ItemGroup.unregisteredID, ItemGroup.ungroupedID]
+    ).map { ItemGroup(id: $0["id"], name: $0["name"], icon: $0["icon"], position: $0["position"]) }
+  }
+
+  static func addGroup(name: String, icon: String, _ db: Database) throws -> ItemGroup {
+    let name = try validGroupName(name, except: nil, db)
+    let position = (try groups(db).last?.position ?? -1) + 1
+    try db.execute(sql: "INSERT INTO itemGroup (name, icon, position) VALUES (?, ?, ?)", arguments: [name, icon, position])
+    return ItemGroup(id: db.lastInsertedRowID, name: name, icon: icon, position: position)
+  }
+
+  static func sortMode(_ scope: ListScope, _ db: Database) throws -> SortMode {
+    try String.fetchOne(db, sql: "SELECT mode FROM scopeSort WHERE scope = ?", arguments: [scope.key])
+      .flatMap(SortMode.init(rawValue:)) ?? .manual
+  }
+
+  static func nextPosition(in groupID: Int64, _ db: Database) throws -> Int {
+    try Int.fetchOne(db, sql: "SELECT COALESCE(MAX(position), -1) + 1 FROM item WHERE groupID = ?", arguments: [groupID]) ?? 0
+  }
+
+  private static func requireUserGroup(_ id: Int64) throws {
+    guard id != ItemGroup.unregisteredID, id != ItemGroup.ungroupedID else { throw StoreError.fixedGroup }
+  }
+
+  private static func validGroupName(_ name: String, except id: Int64?, _ db: Database) throws -> String {
+    let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !name.isEmpty else { throw StoreError.emptyGroupName }
+    let isTaken = try groups(db).contains { $0.name == name && $0.id != id }
+    guard !isTaken, !reservedNames.contains(name.lowercased()) else { throw StoreError.duplicateGroupName }
+    return name
+  }
+
+  private static func moving(_ id: Int64, before otherID: Int64?, in ids: [Int64]) -> [Int64] {
+    guard id != otherID else { return ids }
+    var ids = ids.filter { $0 != id }
+    ids.insert(id, at: otherID.flatMap(ids.firstIndex(of:)) ?? ids.endIndex)
+    return ids
+  }
+
+  // MARK: - 書き込むときに計算して保存する値
+
+  private static func preview(_ body: String) -> String { String(body.prefix(ItemRow.previewLength)) }
+
+  private static func lineCount(_ body: String) -> Int {
+    body.trimmingCharacters(in: .newlines).reduce(1) { $1.isNewline ? $0 + 1 : $0 }
+  }
+
+  private static func hash(_ body: String) -> Data { Data(SHA256.hash(data: Data(body.utf8))) }
+
+  private static func searchText(name: String, body: String) -> String { "\(name)\n\(body)".foldedForSearch }
+}
+
+extension Item {
+  fileprivate init(row: Row) {
+    self.init(
+      id: row["id"], groupID: row["groupID"], name: row["name"], body: row["body"], position: row["position"],
+      useCount: row["useCount"], copiedAt: Date(timeIntervalSince1970: row["copiedAt"])
+    )
+  }
+}
+
+extension ListScope {
+  /// 並べ替えの設定を保存するときの名前。
+  var key: String {
+    switch self {
+    case .all: "all"
+    case .group(let id): "group:\(id)"
+    case .history: "history"
+    }
+  }
+}
+
+extension String {
+  var isBlank: Bool { allSatisfy(\.isWhitespace) }
+
+  /// 大文字と小文字、全角と半角の違いを無くす。「ｶﾞ」と「ガ」のように文字数が違う表記も揃える。
+  var foldedForSearch: String {
+    folding(options: [.caseInsensitive, .widthInsensitive], locale: nil).precomposedStringWithCompatibilityMapping
+  }
+}
