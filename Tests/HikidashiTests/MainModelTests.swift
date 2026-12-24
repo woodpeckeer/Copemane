@@ -30,26 +30,34 @@ import Testing
 
   // MARK: - 開く・選ぶ・載せる
 
-  @Test func opensOnAllWithFirstRowSelected() {
-    model.perform(.nextScope); model.setQuery("二")
+  @Test func opensOnTheLastGroupWithFirstRowSelected() {
+    model.select(scope: .group(mail.id)); model.setQuery("二"); model.focus = .items
+    model.resetForOpening()
+    #expect(model.scope == .group(mail.id))
+    #expect(model.query == "")
+    #expect(model.focus == .search)
+    #expect(model.selectedRow?.name == "一")
+  }
+
+  @Test func opensOnAllWhenTheLastGroupIsGone() throws {
+    model.select(scope: .group(mail.id))
+    try store.deleteGroup(mail.id)
     model.resetForOpening()
     #expect(model.scope == .all)
-    #expect(model.query == "")
-    #expect(model.selectedRow?.name == "一")
   }
 
   @Test func useWritesTheFullBodyAndCloses() throws {
     let long = String(repeating: "長い", count: 1000)
     try store.updateBody(#require(model.selectedRow).id, long)
     model.reload()
-    model.perform(.use(plainText: false))
+    model.perform(.use)
     #expect(copied == long)
     #expect(events.closed == 1)
   }
 
   @Test func useCountsOnce() throws {
     let id = try #require(model.selectedRow).id
-    model.perform(.use(plainText: false))
+    model.perform(.use)
     #expect(try store.item(id)?.useCount == 1)
   }
 
@@ -89,7 +97,7 @@ import Testing
 
   @Test func nothingHappensWithoutSelection() {
     model.setQuery("無い語")
-    for command in [Command.use(plainText: false), .copyKeepingOpen, .editName, .deleteSelection, .moveUp] { model.perform(command) }
+    for command in [Command.use, .copyKeepingOpen, .editName, .deleteSelection, .moveUp] { model.perform(command) }
     #expect(copied == nil)
     #expect(events.closed == 0)
     #expect(model.emptyState == .noResults("無い語"))
@@ -99,7 +107,7 @@ import Testing
     model.select(scope: .history)
     model.setQuery("二")
     #expect(model.rows.isEmpty)
-    model.perform(.use(plainText: false))
+    model.perform(.use)
     #expect(model.scope == .all)
     #expect(names == ["二"])
     #expect(events.closed == 0)
@@ -362,6 +370,233 @@ import Testing
     #expect(names == before)
     model.perform(.undo)
     #expect(names == before)
+  }
+
+  // MARK: - 複数の選択
+
+  private var selected: [String] { model.selectedRows.map(\.name) }
+
+  @Test func shiftArrowsExtendAndShrinkTheRange() {
+    model.perform(.selectNext)
+    model.perform(.extendNext); model.perform(.extendNext)
+    #expect(selected == ["二", "三", "分類なし"])
+    model.perform(.extendPrevious)
+    #expect(selected == ["二", "三"])
+    model.perform(.extendPrevious); model.perform(.extendPrevious)
+    #expect(selected == ["一", "二"])
+    model.perform(.selectNext)
+    #expect(selected == ["二"])
+  }
+
+  @Test func distantRowsCanBeToggledByKeyboard() {
+    model.perform(.cursorNext); model.perform(.cursorNext)
+    #expect(selected == ["一"])
+    model.perform(.toggleSelection)
+    #expect(selected == ["一", "三"])
+    model.perform(.toggleSelection); model.perform(.toggleSelection)
+    #expect(selected == ["一", "三"])
+    model.perform(.collapseSelection)
+    #expect(selected == ["三"])
+    model.perform(.toggleSelection)
+    #expect(selected == ["三"])
+  }
+
+  @Test func extendingStartsAtTheCursor() {
+    model.perform(.cursorNext); model.perform(.cursorNext)
+    model.perform(.extendNext)
+    #expect(selected == ["三", "分類なし"])
+  }
+
+  @Test func extendingAfterDeselectingStartsAtTheCursor() {
+    model.perform(.cursorNext); model.perform(.cursorNext); model.perform(.cursorNext)
+    model.perform(.toggleSelection)
+    #expect(selected == ["一", "分類なし"])
+    model.perform(.cursorPrevious); model.perform(.cursorPrevious); model.perform(.cursorPrevious)
+    model.perform(.toggleSelection)
+    #expect(selected == ["分類なし"])
+    model.perform(.extendNext)
+    #expect(selected == ["一", "二"])
+  }
+
+  @Test func operationsUseTheSelectionInsteadOfTheCursor() throws {
+    model.perform(.cursorNext)
+    model.perform(.copyKeepingOpen)
+    #expect(copied == "一の中身")
+    model.moveSelection(to: ItemGroup.ungroupedID)
+    #expect(names == ["二", "三", "分類なし", "一"])
+    model.perform(.cursorPrevious)
+    model.perform(.deleteSelection)
+    #expect(names == ["二", "三", "分類なし"])
+  }
+
+  @Test func aNumberCopiesOnlyThatRow() {
+    model.perform(.selectAll)
+    model.perform(.useNth(2))
+    #expect(copied == "二の中身")
+    #expect(selected == ["二"])
+  }
+
+  @Test func searchAfterReopeningStaysInTheLastGroup() {
+    model.select(scope: .group(mail.id))
+    model.resetForOpening()
+    model.setQuery("中身")
+    #expect(names == ["一", "二", "三"])
+  }
+
+  @Test func severalItemsMoveAndComeBackWithOneUndo() {
+    let before = names
+    model.perform(.extendNext)
+    model.moveSelection(to: ItemGroup.ungroupedID)
+    #expect(names == ["三", "分類なし", "一", "二"])
+    #expect(selected == ["一", "二"])
+    #expect(model.status?.text == L10n.text("status.movedMany", 2, L10n.text("scope.ungrouped")))
+    model.perform(.undo)
+    #expect(names == before)
+    #expect(selected == ["一", "二"])
+  }
+
+  @Test func onlyItemsOutsideTheTargetAreMovedAndCounted() {
+    model.perform(.selectAll)
+    model.moveSelection(to: mail.id)
+    #expect(names == ["一", "二", "三", "分類なし"])
+    #expect(model.status?.text == L10n.text("status.moved", "メール"))
+  }
+
+  @Test func severalItemsAreDeletedAndComeBackWithOneUndo() {
+    let before = names
+    model.perform(.selectNext); model.perform(.extendNext)
+    model.perform(.deleteSelection)
+    #expect(names == ["一", "分類なし"])
+    #expect(selected == ["分類なし"])
+    model.perform(.undo)
+    #expect(names == before)
+  }
+
+  @Test func severalHistoryItemsAreRegisteredTogether() throws {
+    _ = try store.addItem(name: "", body: "もう 1 つ", to: ItemGroup.unregisteredID)
+    model.select(scope: .history)
+    model.perform(.selectAll)
+    model.moveSelection(to: mail.id)
+    #expect(model.rows.isEmpty)
+    #expect(try store.rows(in: .group(mail.id), query: "").count == 5)
+  }
+
+  @Test func severalBodiesAreJoinedInListOrder() throws {
+    try store.updateBody(model.rows[0].id, "改行つき\n")
+    model.perform(.extendNext); model.perform(.extendNext)
+    model.perform(.use)
+    #expect(copied == "改行つき\n二の中身\n三の中身")
+    #expect(events.closed == 1)
+  }
+
+  @Test func editingAndReorderingNeedASingleItem() {
+    model.select(scope: .group(mail.id))
+    model.perform(.extendNext)
+    for command in [Command.editName, .moveDown] {
+      model.perform(command)
+      #expect(model.editing == nil)
+      #expect(model.status?.text == L10n.text("status.oneOnly"))
+    }
+    #expect(names == ["一", "二", "三"])
+  }
+
+  @Test func selectionSurvivesReloadAndEndsWithTheScopeOrTheQuery() throws {
+    model.perform(.extendNext)
+    try store.delete([model.rows[1].id])
+    model.reload()
+    #expect(selected == ["一"])
+    model.perform(.extendNext)
+    model.setQuery("三")
+    #expect(selected == ["三"])
+    model.setQuery(""); model.perform(.selectAll); model.select(scope: .group(mail.id))
+    #expect(selected == ["一"])
+  }
+
+  @Test func everySelectedRowSurvivesReload() throws {
+    model.perform(.extendNext); model.perform(.extendNext)
+    model.reload()
+    #expect(selected == ["一", "二", "三"])
+    try store.delete([model.rows[1].id])
+    model.reload()
+    #expect(selected == ["一", "三"])
+  }
+
+  @Test func copyingAMissingItemKeepsTheClipboard() throws {
+    model.perform(.extendNext)
+    pasteboard.clearContents()
+    pasteboard.setString("前の文字", forType: .string)
+    try store.delete([model.rows[1].id])
+    model.perform(.use)
+    #expect(copied == "前の文字")
+    #expect(events.closed == 0)
+    #expect(model.status?.text == L10n.text("status.failed"))
+  }
+
+  @Test(arguments: [ListScope.history, .group(ItemGroup.ungroupedID)])
+  func opensOnTheLastBuiltInList(_ scope: ListScope) {
+    model.select(scope: scope)
+    model.resetForOpening()
+    #expect(model.scope == scope)
+  }
+
+  @Test func selectingSeveralWhileSearchingMovesTheFocusToTheList() {
+    model.setQuery("の中身")
+    model.perform(.extendNext)
+    #expect(model.focus == .items)
+  }
+
+  @Test func moreItemsThanTheHistoryLimitStayRegistered() throws {
+    model.historyLimit = { 3 }
+    model.perform(.selectAll)
+    model.moveSelection(to: ItemGroup.unregisteredID)
+    #expect(names.count == 4)
+    #expect(model.status?.text == L10n.text("status.historyLimit", 3))
+    #expect(model.status?.isError == true)
+    model.perform(.collapseSelection); model.perform(.extendNext); model.perform(.extendNext)
+    model.moveSelection(to: ItemGroup.unregisteredID)
+    #expect(names == ["分類なし"])
+    #expect(try store.rows(in: .history, query: "").count == 4)
+  }
+
+  @Test func windowsLineEndingsAreNotDoubled() throws {
+    try store.updateBody(model.rows[0].id, "改行つき\r\n")
+    model.perform(.extendNext)
+    model.perform(.use)
+    #expect(copied == "改行つき\r\n二の中身")
+  }
+
+  @Test func everyCopiedItemIsCounted() throws {
+    model.perform(.extendNext)
+    let ids = model.selectedRows.map(\.id)
+    model.perform(.use)
+    #expect(try ids.map { try store.item($0)?.useCount } == [1, 1])
+  }
+
+  @Test func deletingDistantOrLastItemsSelectsTheNearest() {
+    model.perform(.cursorNext); model.perform(.cursorNext); model.perform(.toggleSelection)
+    model.perform(.deleteSelection)
+    #expect(selected == ["分類なし"])
+    model.perform(.undo)
+    model.select(rowID: model.rows.last?.id)
+    model.perform(.deleteSelection)
+    #expect(selected == ["三"])
+  }
+
+  @Test func movingTheCursorAloneMovesTheFocusToTheList() {
+    model.perform(.cursorNext)
+    #expect(model.focus == .items)
+  }
+
+  @Test func headingsAreHiddenWithoutGroups() throws {
+    try store.deleteGroup(mail.id)
+    model.reload()
+    #expect(!model.startsSection(at: 0))
+  }
+
+  @Test func headingsAppearOnlyInAll() {
+    #expect(model.rows.indices.filter(model.startsSection) == [0, 3])
+    model.select(scope: .group(mail.id))
+    #expect(!model.startsSection(at: 0))
   }
 
   @Test func choosingAGroupRegistersHistoryItem() throws {

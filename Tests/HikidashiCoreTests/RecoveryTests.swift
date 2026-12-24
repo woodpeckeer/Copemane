@@ -59,7 +59,7 @@ import Testing
     let secret = "SECRET-MARKER-"
     let ids = try (0..<50).map { try store.addItem(name: "", body: String(repeating: "\(secret)\($0) ", count: 200), to: ItemGroup.unregisteredID).id }
     #expect(try Data(contentsOf: URL(filePath: path)).range(of: Data(secret.utf8)) != nil)
-    for id in ids { try store.delete(id) }
+    try store.delete(ids)
     #expect(try Data(contentsOf: URL(filePath: path)).range(of: Data(secret.utf8)) == nil)
   }
 

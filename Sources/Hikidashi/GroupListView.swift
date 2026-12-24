@@ -35,7 +35,7 @@ final class GroupListView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
     table.action = #selector(clickRow)
     table.doubleAction = #selector(doubleClickRow)
     table.registerForDraggedTypes([ItemTableView.dragType, Self.dragType])
-    table.setAccessibilityLabel(L10n.text("group.add"))
+    table.setAccessibilityLabel(L10n.text("group.list"))
     table.menuEntries = { [weak self] row in self?.menuEntries(row) ?? [] }
   }
 
@@ -101,6 +101,7 @@ final class GroupListView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
     case .add:
       let cell = cell(title: L10n.text("group.add"), icon: "plus", isEditing: false)
       cell.textField?.textColor = .secondaryLabelColor
+      addShortcut("⇧⌘N", to: cell)
       return cell
     case .scope(let scope): return cell(title: model.name(of: scope), icon: icon(of: scope), isEditing: isEditing(entry))
     }
@@ -141,6 +142,18 @@ final class GroupListView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
       label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
     ])
     return cell
+  }
+
+  private func addShortcut(_ shortcut: String, to cell: NSTableCellView) {
+    let label = NSTextField(labelWithString: shortcut)
+    label.font = .systemFont(ofSize: 11)
+    label.textColor = .secondaryLabelColor
+    label.translatesAutoresizingMaskIntoConstraints = false
+    cell.addSubview(label)
+    NSLayoutConstraint.activate([
+      label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -2),
+      label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+    ])
   }
 
   func readDraft() {
@@ -220,8 +233,9 @@ final class GroupListView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
       model.moveGroup(id, toRow: row - 1)
       return true
     }
-    guard let id = pasteboard.string(forType: ItemTableView.dragType).flatMap(Int64.init), let target = dropTarget(row: row) else { return false }
-    model.move(rowID: id, to: target)
+    let ids = ItemTableView.draggedIDs(pasteboard)
+    guard !ids.isEmpty, let target = dropTarget(row: row) else { return false }
+    model.move(rowIDs: ids, to: target)
     return true
   }
 }

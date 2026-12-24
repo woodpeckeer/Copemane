@@ -73,10 +73,20 @@ public final class Store: Sendable {
         t.column("mode", .text).notNull()
       }
     }
+    migrator.registerMigration("名前の無い項目に名前を付ける") { db in
+      for item in try registeredItems(db) where item.name.isEmpty {
+        try setName(name(for: item.body), of: item, db)
+      }
+    }
     return migrator
   }
 
   // MARK: - 項目
+
+  /// 1 つでも無ければ、エラーにする。
+  public func items(_ ids: [Int64]) throws -> [Item] {
+    try queue.read { db in try ids.map { try Self.existingItem($0, db) } }
+  }
 
   public func item(_ id: Int64) throws -> Item? {
     try queue.read { try Self.item(id, $0) }
@@ -104,15 +114,24 @@ public final class Store: Sendable {
     try queue.write { try Self.update(id, name: name, body: body, $0) }
   }
 
-  public func move(_ id: Int64, to groupID: Int64, now: Date) throws {
+  /// 渡した順で末尾へ移し、移す前の項目を返す。
+  @discardableResult
+  public func move(_ ids: [Int64], to groupID: Int64, now: Date) throws -> [Item] {
     try queue.write { db in
-      let item = try Self.existingItem(id, db)
-      guard item.groupID != groupID else { return }
-      let copiedAt = groupID == ItemGroup.unregisteredID ? now : item.copiedAt
-      try db.execute(
-        sql: "UPDATE item SET groupID = ?, position = ?, copiedAt = ? WHERE id = ?",
-        arguments: [groupID, Self.nextPosition(in: groupID, db), copiedAt.timeIntervalSince1970, id]
-      )
+      let items = try ids.map { try Self.existingItem($0, db) }.filter { $0.groupID != groupID }
+      for item in items {
+        let copiedAt = groupID == ItemGroup.unregisteredID ? now : item.copiedAt
+        try db.execute(
+          sql: "UPDATE item SET groupID = ?, position = ?, copiedAt = ? WHERE id = ?",
+          arguments: [groupID, Self.nextPosition(in: groupID, db), copiedAt.timeIntervalSince1970, item.id]
+        )
+        if groupID == ItemGroup.unregisteredID {
+          if item.name == Self.name(for: item.body) { try Self.setName("", of: item, db) }
+        } else if item.name.isEmpty {
+          try Self.setName(Self.name(for: item.body), of: item, db)
+        }
+      }
+      return items
     }
   }
 
@@ -128,33 +147,25 @@ public final class Store: Sendable {
   }
 
   @discardableResult
-  public func delete(_ id: Int64) throws -> Item {
+  public func delete(_ ids: [Int64]) throws -> [Item] {
     try queue.write { db in
-      let item = try Self.existingItem(id, db)
-      try db.execute(sql: "DELETE FROM item WHERE id = ?", arguments: [id])
-      return item
+      let items = try ids.map { try Self.existingItem($0, db) }
+      for item in items { try db.execute(sql: "DELETE FROM item WHERE id = ?", arguments: [item.id]) }
+      return items
     }
   }
 
   /// 削除か移動の前の状態へ戻す。残っている項目は、名前と中身を変えない。
-  public func restore(_ item: Item) throws {
+  public func restore(_ items: [Item]) throws {
     try queue.write { db in
-      let groupExists = try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM itemGroup WHERE id = ?)", arguments: [item.groupID]) ?? false
-      let groupID = groupExists ? item.groupID : ItemGroup.ungroupedID
-      let position = groupExists ? item.position : try Self.nextPosition(in: groupID, db)
-      if try Self.item(item.id, db) == nil {
-        try Self.insert(item, groupID: groupID, position: position, db)
-      } else {
-        try db.execute(
-          sql: "UPDATE item SET groupID = ?, position = ?, copiedAt = ? WHERE id = ?",
-          arguments: [groupID, position, item.copiedAt.timeIntervalSince1970, item.id]
-        )
-      }
+      for item in items { try Self.restore(item, db) }
     }
   }
 
-  public func countUse(_ id: Int64) throws {
-    try queue.write { try $0.execute(sql: "UPDATE item SET useCount = useCount + 1 WHERE id = ?", arguments: [id]) }
+  public func countUse(_ ids: [Int64]) throws {
+    try queue.write { db in
+      for id in ids { try db.execute(sql: "UPDATE item SET useCount = useCount + 1 WHERE id = ?", arguments: [id]) }
+    }
   }
 
   // MARK: - グループ
@@ -293,6 +304,26 @@ extension Store {
     return try existingItem(db.lastInsertedRowID, db)
   }
 
+  private static func restore(_ item: Item, _ db: Database) throws {
+    let groupExists = try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM itemGroup WHERE id = ?)", arguments: [item.groupID]) ?? false
+    let groupID = groupExists ? item.groupID : ItemGroup.ungroupedID
+    let position = groupExists ? item.position : try Self.nextPosition(in: groupID, db)
+    if let current = try Self.item(item.id, db) {
+      // 自動で付いた名前の取り外し
+      if item.name.isEmpty, groupID == ItemGroup.unregisteredID, current.name == name(for: item.body) {
+        try setName("", of: current, db)
+      } else if groupID != ItemGroup.unregisteredID, current.name.isEmpty {
+        try setName(item.name, of: current, db)
+      }
+      try db.execute(
+        sql: "UPDATE item SET groupID = ?, position = ?, copiedAt = ? WHERE id = ?",
+        arguments: [groupID, position, item.copiedAt.timeIntervalSince1970, item.id]
+      )
+    } else {
+      try Self.insert(item, groupID: groupID, position: position, db)
+    }
+  }
+
   /// 番号を新しく振り、ほかの値はそのまま入れる。
   static func insertNew(_ item: Item, _ db: Database) throws {
     try insert(item, id: nil, groupID: item.groupID, position: item.position, db)
@@ -303,23 +334,32 @@ extension Store {
   }
 
   private static func insert(_ item: Item, id: Int64?, groupID: Int64, position: Int, _ db: Database) throws {
+    let name = item.name.isEmpty && groupID != ItemGroup.unregisteredID ? name(for: item.body) : item.name
     try db.execute(
       sql: """
         INSERT INTO item (id, groupID, name, position, useCount, copiedAt, lineCount, bodyHash, preview, searchText, body)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
       arguments: [
-        id, groupID, item.name, position, item.useCount, item.copiedAt.timeIntervalSince1970,
-        lineCount(item.body), hash(item.body), preview(item.body), searchText(name: item.name, body: item.body), item.body,
+        id, groupID, name, position, item.useCount, item.copiedAt.timeIntervalSince1970,
+        lineCount(item.body), hash(item.body), preview(item.body), searchText(name: name, body: item.body), item.body,
       ]
+    )
+  }
+
+  private static func setName(_ name: String, of item: Item, _ db: Database) throws {
+    try db.execute(
+      sql: "UPDATE item SET name = ?, searchText = ? WHERE id = ?",
+      arguments: [name, searchText(name: name, body: item.body), item.id]
     )
   }
 
   private static func update(_ id: Int64, name: String?, body: String?, _ db: Database) throws {
     let item = try registeredItem(id, db)
-    let name = (name ?? item.name).trimmingCharacters(in: .whitespacesAndNewlines)
     let body = body ?? item.body
     guard !body.isBlank else { throw StoreError.emptyBody }
+    let typed = (name ?? item.name).trimmingCharacters(in: .whitespacesAndNewlines)
+    let name = typed.isEmpty ? self.name(for: body) : typed
     try db.execute(
       sql: "UPDATE item SET name = ?, body = ?, preview = ?, lineCount = ?, bodyHash = ?, searchText = ? WHERE id = ?",
       arguments: [name, body, preview(body), lineCount(body), hash(body), searchText(name: name, body: body), id]
@@ -374,6 +414,12 @@ extension Store {
   }
 
   // MARK: - 書き込むときに計算して保存する値
+
+  /// 名前の無い項目に付ける、中身の最初の行。
+  private static func name(for body: String) -> String {
+    let text = body.trimmingCharacters(in: .whitespacesAndNewlines)
+    return String(text.prefix { !$0.isNewline }.prefix(100)).trimmingCharacters(in: .whitespaces)
+  }
 
   private static func preview(_ body: String) -> String { String(body.prefix(ItemRow.previewLength)) }
 

@@ -1,8 +1,9 @@
 import AppKit
 
 enum Command: Equatable {
-  case selectNext, selectPrevious, previousScope, nextScope
-  case use(plainText: Bool), useNth(Int), copyKeepingOpen
+  case selectNext, selectPrevious, extendNext, extendPrevious, selectAll, collapseSelection
+  case cursorNext, cursorPrevious, toggleSelection, previousScope, nextScope
+  case use, useNth(Int), copyKeepingOpen
   case editName, editBody, newItem, deleteSelection, undo, moveUp, moveDown
   case commitEdit, cancelEdit, switchEditField, insertNewline
   case newGroup, pickGroup, showActions, cycleSort, openSettings, focusNext, focusPrevious, removeLatestHistory, close, quit
@@ -17,6 +18,7 @@ struct KeyContext {
   var focus: Focus
   /// true なら、検索欄に文字があっても、⌘Z は項目の操作を元に戻す。
   var undoesItemsFirst = false
+  var hasMultipleSelection = false
 }
 
 /// 押されたキーを操作に置き換える。nil なら入力欄に渡す。
@@ -61,17 +63,22 @@ private func specialKeyCommand(_ event: NSEvent, _ modifiers: NSEvent.ModifierFl
   switch (event.keyCode, modifiers) {
   case (KeyCode.down, []): return isInGroups ? .nextScope : .selectNext
   case (KeyCode.up, []): return isInGroups ? .previousScope : .selectPrevious
+  case (KeyCode.down, .shift): return isInGroups ? nil : .extendNext
+  case (KeyCode.up, .shift): return isInGroups ? nil : .extendPrevious
+  case (KeyCode.down, .option): return isInGroups ? nil : .cursorNext
+  case (KeyCode.up, .option): return isInGroups ? nil : .cursorPrevious
+  case (KeyCode.return, .option), (KeyCode.enter, .option): return isInGroups ? nil : .toggleSelection
   case (KeyCode.down, [.option, .command]): return .moveDown
   case (KeyCode.up, [.option, .command]): return .moveUp
   case (KeyCode.left, []): return isEditingQuery ? nil : .previousScope
   case (KeyCode.right, []): return isEditingQuery ? nil : .nextScope
-  case (KeyCode.return, []), (KeyCode.enter, []): return isInGroups ? .editName : .use(plainText: false)
-  case (KeyCode.return, .shift), (KeyCode.enter, .shift): return .use(plainText: true)
+  case (KeyCode.return, []), (KeyCode.enter, []): return isInGroups ? .editName : .use
+  case (KeyCode.return, .shift), (KeyCode.enter, .shift): return .use
   case (KeyCode.delete, .command): return isEditingQuery ? nil : .deleteSelection
   case (KeyCode.delete, [.option, .command]): return .removeLatestHistory
   case (KeyCode.tab, []): return .focusNext
   case (KeyCode.tab, .shift): return .focusPrevious
-  case (KeyCode.escape, []): return .close
+  case (KeyCode.escape, []): return context.hasMultipleSelection ? .collapseSelection : .close
   default: return nil
   }
 }
@@ -80,6 +87,7 @@ private func letterCommand(_ event: NSEvent, _ modifiers: NSEvent.ModifierFlags,
   let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
   switch (key, modifiers) {
   case ("z", .command): return context.focus == .search && !context.queryIsEmpty && !context.undoesItemsFirst ? nil : .undo
+  case ("a", .command): return context.focus == .items || (context.focus == .search && context.queryIsEmpty) ? .selectAll : nil
   case ("c", .command): return .copyKeepingOpen
   case ("e", .command): return .editName
   case ("g", .command): return .pickGroup

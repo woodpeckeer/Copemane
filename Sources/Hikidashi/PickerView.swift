@@ -63,7 +63,8 @@ final class PickerView: NSVisualEffectView, NSSearchFieldDelegate, NSTableViewDa
   /// 開いたときの件数に合わせた高さ。
   private(set) var preferredHeight = PickerView.maximumHeight
 
-  func show(_ entries: [PickerEntry]) {
+  func show(_ entries: [PickerEntry], placeholder: String?) {
+    field.placeholderString = placeholder ?? L10n.text("picker.filter")
     list = PickerState(entries: entries)
     if let current = entries.firstIndex(where: \.isCurrent) { list.select(current) }
     let rowHeight = table.rowHeight + table.intercellSpacing.height
@@ -133,8 +134,9 @@ final class PickerView: NSVisualEffectView, NSSearchFieldDelegate, NSTableViewDa
       iconView.widthAnchor.constraint(equalToConstant: 18).isActive = true
       views.insert(iconView, at: 0)
     }
-    if entry.isCurrent, let check = NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil) {
-      views.append(NSImageView(image: check))
+    let mark = entry.isCurrent ? ("checkmark", "picker.current") : entry.isPartlyCurrent ? ("minus", "picker.partlyCurrent") : nil
+    if let (symbol, label) = mark, let image = NSImage(systemSymbolName: symbol, accessibilityDescription: L10n.text(label)) {
+      views.append(NSImageView(image: image))
     }
     let stack = NSStackView(views: views)
     stack.translatesAutoresizingMaskIntoConstraints = false
@@ -151,6 +153,9 @@ final class PickerView: NSVisualEffectView, NSSearchFieldDelegate, NSTableViewDa
 /// 選んだ行の色の濃さを、キー入力の対象かどうかに関わらず isStrong で決める行。
 final class EmphasizedRowView: NSTableRowView {
   private let isStrong: Bool
+  var hasCursor = false {
+    didSet { if hasCursor != oldValue { needsDisplay = true } }
+  }
 
   init(isStrong: Bool) {
     self.isStrong = isStrong
@@ -163,4 +168,23 @@ final class EmphasizedRowView: NSTableRowView {
     get { isStrong }
     set {}
   }
+
+  override func draw(_ dirtyRect: NSRect) {
+    super.draw(dirtyRect)
+    guard hasCursor else { return }
+    (isSelected ? NSColor.alternateSelectedControlTextColor : .cursorFrame).setStroke()
+    let frame = NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), xRadius: 4, yRadius: 4)
+    frame.lineWidth = 2
+    frame.stroke()
+  }
+}
+
+extension NSColor {
+  /// 薄い背景でも見える枠の色
+  static let cursorFrame = NSColor(name: nil) { $0.isDark ? .controlAccentColor : .selectedContentBackgroundColor }
+  static let heading = NSColor(name: nil) { $0.isDark ? .secondaryLabelColor : NSColor(white: 0.4, alpha: 1) }
+}
+
+private extension NSAppearance {
+  var isDark: Bool { bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
 }

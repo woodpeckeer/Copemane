@@ -8,6 +8,8 @@ struct PickerEntry {
   var icon: String?
   var shortcut: String?
   var isCurrent = false
+  /// 選んだ項目の一部だけが当てはまる。
+  var isPartlyCurrent = false
   let run: () -> Void
 
   init(title: String, icon: String? = nil, shortcut: String? = nil, isCurrent: Bool = false, run: @escaping () -> Void) {
@@ -56,13 +58,17 @@ extension MainModel {
 
   /// 選んだ項目の移し先。
   func groupEntries() -> [PickerEntry] {
-    guard let row = selectedRow else { return [] }
+    let rows = selectedRows
+    let current = Set(rows.map(\.groupID))
+    guard !rows.isEmpty else { return [] }
     let targets: [(Int64, String, String)] =
       groups.map { ($0.id, $0.name, $0.icon) }
       + [(ItemGroup.ungroupedID, L10n.text("scope.ungrouped"), "tray")]
-      + (row.isRegistered ? [(ItemGroup.unregisteredID, L10n.text("picker.unregister"), "clock.arrow.circlepath")] : [])
+      + (rows.contains(where: \.isRegistered) ? [(ItemGroup.unregisteredID, L10n.text("picker.unregister"), "clock.arrow.circlepath")] : [])
     return targets.map { id, title, icon in
-      PickerEntry(title: title, icon: icon, isCurrent: id == row.groupID) { [weak self] in self?.move(rowID: row.id, to: id) }
+      var entry = PickerEntry(title: title, icon: icon, isCurrent: current == [id]) { [weak self] in self?.move(rowIDs: rows.map(\.id), to: id) }
+      entry.isPartlyCurrent = current.count > 1 && current.contains(id)
+      return entry
     }
   }
 
@@ -85,46 +91,38 @@ extension MainModel {
     var entries: [PickerEntry] = []
     if let row = selectedRow {
       entries += [
-        action("item.use", "⏎", .use(plainText: false)),
-        action("action.usePlain", "⇧⏎", .use(plainText: true)),
+        action("item.use", "⏎", .use),
         action("action.copyKeepOpen", "⌘C", .copyKeepingOpen),
       ]
-      if row.isRegistered {
+      if row.isRegistered, !hasMultipleSelection {
         entries += [action("action.editName", "⌘E", .editName), action("action.editBody", nil, .editBody)]
       }
       entries.append(action(row.isRegistered ? "action.pickGroup" : "action.register", "⌘G", .pickGroup))
-      if canReorder {
+      if canReorder, !hasMultipleSelection {
         entries += [action("action.moveUp", "⌥⌘↑", .moveUp), action("action.moveDown", "⌥⌘↓", .moveDown)]
       }
       entries.append(action("action.delete", "⌘⌫", .deleteSelection))
     }
-    entries += [action("action.newItem", "⌘N", .newItem), action("action.newGroup", "⇧⌘N", .newGroup)]
-    if scope != .history { entries.append(action("action.cycleSort", "⇧⌘S", .cycleSort)) }
-    entries += [
-      action("action.removeLatest", "⌥⌘⌫", .removeLatestHistory),
-      PickerEntry(title: L10n.text(isRecordingPaused() ? "action.resume" : "menu.pause")) { [weak self] in self?.onTogglePause() },
-      action("action.settings", "⌘,", .openSettings),
-      PickerEntry(title: L10n.text("settings.import")) { [weak self] in self?.onImport() },
-    ]
-    if !canReadClipboard() {
-      entries.append(PickerEntry(title: L10n.text("history.openSettings")) { [weak self] in self?.onOpenPrivacySettings() })
-    }
-    return entries
+    return entries + recordingActions()
+  }
+
+  /// 項目を選ばずに使う、記録の操作。
+  private func recordingActions() -> [PickerEntry] {
+    let pause = PickerEntry(title: L10n.text(isRecordingPaused() ? "action.resume" : "menu.pause")) { [weak self] in self?.onTogglePause() }
+    let settings = PickerEntry(title: L10n.text("history.openSettings")) { [weak self] in self?.onOpenPrivacySettings() }
+    return canReadClipboard() ? [pause] : [pause, settings]
   }
 
   private func groupActions() -> [PickerEntry] {
-    let newGroup = action("action.newGroup", "⇧⌘N", .newGroup)
-    guard let group = selectedGroup else { return [newGroup] }
+    guard let group = selectedGroup else { return recordingActions() }
     return [
-      action("action.renameGroup", "⏎", .editName),
       PickerEntry(title: L10n.text("action.groupIcon")) { [weak self] in
         guard let self else { return }
-        onShowPicker(iconEntries(for: group))
+        onShowPicker(iconEntries(for: group), nil)
       },
       action("action.moveUp", "⌥⌘↑", .moveUp),
       action("action.moveDown", "⌥⌘↓", .moveDown),
       action("action.deleteGroup", "⌘⌫", .deleteSelection),
-      newGroup,
     ]
   }
 }

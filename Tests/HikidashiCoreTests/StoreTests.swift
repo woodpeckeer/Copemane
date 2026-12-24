@@ -64,7 +64,7 @@ private let ungrouped = ItemGroup.ungroupedID
 
   @Test func unregisteringKeepsNameAndRefreshesDate() throws {
     let item = try store.addItem(name: "名前", body: "x", to: ungrouped, now: Date(timeIntervalSince1970: 100))
-    try store.move(item.id, to: unregistered, now: Date(timeIntervalSince1970: 900))
+    try store.move([item.id], to: unregistered, now: Date(timeIntervalSince1970: 900))
     let moved = try #require(try store.item(item.id))
     #expect(moved.name == "名前")
     #expect(moved.groupID == unregistered)
@@ -92,9 +92,9 @@ private let ungrouped = ItemGroup.ungroupedID
   @Test func deleteAndRestoreRoundTrip() throws {
     let first = try store.addItem(name: "1", body: "a", to: ungrouped)
     let second = try store.addItem(name: "2", body: "b", to: ungrouped)
-    try store.countUse(first.id)
+    try store.countUse([first.id])
     let before = try store.item(first.id)
-    let deleted = try store.delete(first.id)
+    let deleted = try store.delete([first.id])
     #expect(try store.item(first.id) == nil)
     try store.restore(deleted)
     #expect(try store.item(first.id) == before)
@@ -104,9 +104,9 @@ private let ungrouped = ItemGroup.ungroupedID
   @Test func restoringMovedItemKeepsLaterEdits() throws {
     let mail = try store.addGroup(name: "メール", icon: "tray")
     let item = try store.addItem(name: "前", body: "a", to: mail.id)
-    try store.move(item.id, to: ungrouped, now: .now)
+    try store.move([item.id], to: ungrouped, now: .now)
     try store.updateName(item.id, "後")
-    try store.restore(item)
+    try store.restore([item])
     let restored = try #require(try store.item(item.id))
     #expect(restored.groupID == mail.id)
     #expect(restored.name == "後")
@@ -115,7 +115,7 @@ private let ungrouped = ItemGroup.ungroupedID
   @Test func restoringIntoDeletedGroupFallsBackToUngrouped() throws {
     let mail = try store.addGroup(name: "メール", icon: "tray")
     let item = try store.addItem(name: "", body: "a", to: mail.id)
-    let deleted = try store.delete(item.id)
+    let deleted = try store.delete([item.id])
     try store.deleteGroup(mail.id)
     try store.restore(deleted)
     #expect(try store.item(item.id)?.groupID == ungrouped)
@@ -125,8 +125,37 @@ private let ungrouped = ItemGroup.ungroupedID
     let mail = try store.addGroup(name: "メール", icon: "tray")
     let old = try store.addItem(name: "", body: "a", to: mail.id)
     let item = try store.addItem(name: "", body: "b", to: ungrouped)
-    try store.move(item.id, to: mail.id, now: .now)
+    try store.move([item.id], to: mail.id, now: .now)
     #expect(try store.rows(in: .group(mail.id), query: "").map(\.id) == [old.id, item.id])
+  }
+
+  @Test func severalItemsMoveTogetherAndComeBack() throws {
+    let mail = try store.addGroup(name: "メール", icon: "tray")
+    let there = try store.addItem(name: "元からある", body: "0", to: mail.id)
+    let a = try store.addItem(name: "a", body: "1", to: ungrouped)
+    let b = try store.addItem(name: "b", body: "2", to: unregistered)
+    let before = try store.move([b.id, there.id, a.id], to: mail.id, now: .now)
+    #expect(before == [b, a])
+    #expect(try store.rows(in: .group(mail.id), query: "").map(\.id) == [there.id, b.id, a.id])
+    try store.restore(before)
+    #expect(try store.item(a.id) == a)
+    #expect(try store.item(b.id) == b)
+  }
+
+  @Test func severalItemsAreDeletedTogetherAndComeBack() throws {
+    let ids = try ["1", "2", "3"].map { try store.addItem(name: "", body: $0, to: ungrouped).id }
+    let deleted = try store.delete([ids[0], ids[2]])
+    #expect(try store.rows(in: .all, query: "").map(\.id) == [ids[1]])
+    try store.restore(deleted)
+    #expect(try store.rows(in: .all, query: "").map(\.id) == ids)
+  }
+
+  @Test func nothingChangesWhenOneOfTheItemsIsMissing() throws {
+    let mail = try store.addGroup(name: "メール", icon: "tray")
+    let a = try store.addItem(name: "a", body: "1", to: ungrouped)
+    #expect(throws: StoreError.notFound) { try store.move([a.id, 999], to: mail.id, now: .now) }
+    #expect(throws: StoreError.notFound) { try store.delete([a.id, 999]) }
+    #expect(try store.item(a.id) == a)
   }
 
   @Test func itemsCanBeReorderedInsideTheirGroup() throws {
@@ -182,5 +211,73 @@ private let ungrouped = ItemGroup.ungroupedID
     func mode(_ path: String) throws -> Int? { try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int }
     #expect(try mode(path) == 0o600)
     #expect(try mode(folder.path) == 0o700)
+  }
+
+  // MARK: - 名前の無い項目
+
+  @Test func undoingARegistrationKeepsTheEditedBodySearchable() throws {
+    let id = try store.addItem(name: "", body: "abc", to: ItemGroup.unregisteredID).id
+    let before = try store.move([id], to: ItemGroup.ungroupedID, now: .now)
+    try store.updateBody(id, "xyz")
+    try store.restore(before)
+    #expect(try store.rows(in: .history, query: "xyz").map(\.id) == [id])
+    #expect(try store.rows(in: .history, query: "abc").isEmpty)
+  }
+
+  @Test func registeredItemsGetTheirNameFromTheBody() throws {
+    let added = try store.addItem(name: " ", body: "\n  1 行目 \n2 行目", to: ungrouped)
+    #expect(added.name == "1 行目")
+    try store.updateName(added.id, "付けた名前")
+    try store.updateName(added.id, "")
+    #expect(try store.item(added.id)?.name == "1 行目")
+    #expect(try store.addItem(name: "", body: String(repeating: "あ", count: 300), to: ungrouped).name.count == 100)
+  }
+
+  @Test func historyGetsANameOnlyWhileRegistered() throws {
+    let item = try store.addItem(name: "", body: "コピー", to: unregistered)
+    #expect(item.name == "")
+    let before = try store.move([item.id], to: ungrouped, now: .now)
+    #expect(try store.item(item.id)?.name == "コピー")
+    try store.restore(before)
+    #expect(try store.item(item.id)?.name == "")
+  }
+
+  @Test func unregisteringRemovesOnlyTheAutomaticName() throws {
+    let ids = try ["コピー", "別のコピー"].map { try store.addItem(name: "", body: $0, to: unregistered).id }
+    try store.move(ids, to: ungrouped, now: .now)
+    try store.updateName(ids[1], "付けた名前")
+    let before = try store.move(ids, to: unregistered, now: .now)
+    #expect(try ids.map { try store.item($0)?.name } == ["", "付けた名前"])
+    try store.restore(before)
+    #expect(try ids.map { try store.item($0)?.name } == ["コピー", "付けた名前"])
+  }
+
+  @Test func editingTheBodyKeepsTheAutomaticName() throws {
+    let id = try store.addItem(name: "", body: "前の値", to: ungrouped).id
+    try store.updateItem(id, name: "前の値", body: "新しい値")
+    #expect(try store.item(id)?.name == "前の値")
+  }
+
+  @Test func undoingARegistrationKeepsATypedName() throws {
+    let item = try store.addItem(name: "", body: "コピー", to: unregistered)
+    let before = try store.move([item.id], to: ungrouped, now: .now)
+    try store.updateName(item.id, "付けた名前")
+    try store.restore(before)
+    #expect(try store.item(item.id)?.name == "付けた名前")
+  }
+
+  @Test func openingOlderDataNamesTheUnnamedItems() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let path = folder.appending(path: "a.sqlite").path
+    let old = try Store(path: path)
+    let ids = try [ungrouped, unregistered].map { try old.addItem(name: "", body: "中身", to: $0).id }
+    try old.queue.write { db in
+      try db.execute(sql: "UPDATE item SET name = ''")
+      try db.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = '名前の無い項目に名前を付ける'")
+    }
+    try old.close()
+    let new = try Store(path: path)
+    #expect(try ids.map { try new.item($0)?.name } == ["中身", ""])
   }
 }

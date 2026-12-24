@@ -68,7 +68,7 @@ import Testing
     copy("a")
     monitor.check()
     let id = try store.rows(in: .history, query: "").first?.id
-    try store.delete(#require(id))
+    try store.delete([#require(id)])
     monitor.check()
     #expect(try history().isEmpty)
   }

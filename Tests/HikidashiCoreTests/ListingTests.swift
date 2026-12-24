@@ -29,6 +29,16 @@ private let ungrouped = ItemGroup.ungroupedID
     #expect(try names(.all) == ["b1", "b2", "a1", "a2", "なし"])
   }
 
+  @Test func allSortsInsideEachGroup() throws {
+    let mail = try store.addGroup(name: "メール", icon: "tray")
+    for (name, group) in [("b", mail.id), ("a", ungrouped), ("c", mail.id), ("0", ungrouped)] { _ = try store.addItem(name: name, body: name, to: group) }
+    try store.setSortMode(.name, for: .all)
+    #expect(try names(.all) == ["b", "c", "0", "a"])
+    try store.countUse([try #require(try store.rows(in: .all, query: "c").first).id])
+    try store.setSortMode(.mostUsed, for: .all)
+    #expect(try names(.all) == ["c", "b", "a", "0"])
+  }
+
   @Test func nameSortFollowsFinder() throws {
     for name in ["b2", "B10", "a"] { _ = try store.addItem(name: name, body: name, to: ungrouped) }
     try store.setSortMode(.name, for: .group(ungrouped))
@@ -40,12 +50,12 @@ private let ungrouped = ItemGroup.ungroupedID
     _ = try store.addItem(name: "", body: "b の中身", to: ungrouped)
     _ = try store.addItem(name: "a", body: "9", to: ungrouped)
     try store.setSortMode(.name, for: .group(ungrouped))
-    #expect(try names(.group(ungrouped)) == ["a", "", "c"])
+    #expect(try names(.group(ungrouped)) == ["a", "b の中身", "c"])
   }
 
   @Test func mostUsedSort() throws {
     let ids = try ["a", "b", "c"].map { try store.addItem(name: $0, body: $0, to: ungrouped).id }
-    try store.countUse(ids[2]); try store.countUse(ids[2]); try store.countUse(ids[1])
+    try store.countUse([ids[2]]); try store.countUse([ids[2]]); try store.countUse([ids[1]])
     try store.setSortMode(.mostUsed, for: .group(ungrouped))
     #expect(try names(.group(ungrouped)) == ["c", "b", "a"])
   }

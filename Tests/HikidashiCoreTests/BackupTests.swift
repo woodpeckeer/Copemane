@@ -22,7 +22,7 @@ import Testing
       _ = try store.addItem(name: name, body: body, to: group, now: start)
     }
     try store.reorder(store.rows(in: .group(mail.id), query: "")[1].id, before: store.rows(in: .group(mail.id), query: "")[0].id)
-    try store.countUse(store.rows(in: .group(mail.id), query: "")[0].id)
+    try store.countUse([store.rows(in: .group(mail.id), query: "")[0].id])
     try store.setSortMode(.name, for: .group(mail.id))
     try store.setSortMode(.mostUsed, for: .all)
   }
@@ -83,7 +83,7 @@ import Testing
     let file = try #require(try backup.runIfNeeded(store: store, now: start))
     _ = try store.addItem(name: "", body: "残る履歴", to: ItemGroup.unregisteredID)
     _ = try store.addGroup(name: "後から", icon: "tray")
-    try store.delete(#require(try store.rows(in: .all, query: "").first).id)
+    try store.delete([#require(try store.rows(in: .all, query: "").first).id])
     try backup.restore(file, into: store)
     #expect(try summary(store) == before)
     #expect(try store.rows(in: .history, query: "").map(\.preview) == ["残る履歴"])
@@ -95,6 +95,15 @@ import Testing
     let other = try Store.inMemory()
     try backup.restore(file, into: other)
     #expect(try summary(other) == summary(store))
+  }
+
+  @Test func unnamedItemsInOlderBackupsGetAName() throws {
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let file = folder.appending(path: "hikidashi-2026-01-01.json")
+    let item = #"{"groupID":\#(ItemGroup.ungroupedID),"name":"","body":"最初の行\n次の行","position":0,"useCount":0,"copiedAt":0}"#
+    try Data(#"{"version":1,"groups":[],"items":[\#(item)],"sorts":{}}"#.utf8).write(to: file)
+    try backup.restore(file, into: store)
+    #expect(try store.rows(in: .all, query: "").map(\.name) == ["最初の行"])
   }
 
   @Test(arguments: ["{", #"{"version":2,"groups":[],"items":[],"sorts":{}}"#, #"{"version":1,"groups":[],"items":[{"groupID":77,"name":"","body":"x","position":0,"useCount":0,"copiedAt":0}],"sorts":{}}"#])
@@ -154,7 +163,7 @@ import Testing
   @Test func restoredItemsLeaveHistory() throws {
     try fill(store)
     let file = try #require(try backup.runIfNeeded(store: store, now: start))
-    for row in try store.rows(in: .all, query: "") { try store.delete(row.id) }
+    try store.delete(store.rows(in: .all, query: "").map(\.id))
     for body in ["1", "履歴だけ"] { _ = try store.addItem(name: "", body: body, to: ItemGroup.unregisteredID) }
     try backup.restore(file, into: store)
     #expect(try store.rows(in: .history, query: "").map(\.preview) == ["履歴だけ"])

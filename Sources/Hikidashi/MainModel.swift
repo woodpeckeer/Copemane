@@ -26,7 +26,7 @@ final class MainModel {
   static let longestEditableBody = 200_000
   private static let undoLimit = 50
 
-  private enum Undo { case item(Item), group(DeletedGroup) }
+  private enum Undo { case items([Item]), group(DeletedGroup) }
 
   // 画面への通知
   var onReload: () -> Void = {}
@@ -41,7 +41,8 @@ final class MainModel {
   var onQuit: () -> Void = {}
   var onOpenPrivacySettings: () -> Void = {}
   var onImport: () -> Void = {}
-  var onShowPicker: ([PickerEntry]) -> Void = { _ in }
+  /// 2 つ目は、絞り込みの欄に薄く出す文。
+  var onShowPicker: ([PickerEntry], String?) -> Void = { _, _ in }
 
   // 画面とアプリから受け取る値
   var firstVisibleRow: () -> Int = { 0 }
@@ -49,6 +50,7 @@ final class MainModel {
   /// まだ検知していないコピーを、履歴に載せる。
   var checkClipboard: () -> Void = {}
   var isRecordingPaused: () -> Bool = { false }
+  var historyLimit: () -> Int = { .max }
   var onTogglePause: () -> Void = {}
   /// 欄に見えている文字を、draftName と draftBody に入れる。
   var readDraft: () -> Void = {}
@@ -58,7 +60,19 @@ final class MainModel {
   private(set) var scope = ListScope.all
   private(set) var query = ""
   private(set) var sortMode = SortMode.manual
-  private(set) var selectedID: Int64?
+  /// 選択の代表の行。代入すると、選択は 1 件だけになる。
+  private(set) var selectedID: Int64? {
+    didSet {
+      selectedIDs = Set([selectedID].compactMap(\.self))
+      anchorID = selectedID
+      cursorID = selectedID
+    }
+  }
+  private(set) var selectedIDs: Set<Int64> = []
+  /// 矢印で動かす位置。選択に入っていないこともある。
+  private(set) var cursorID: Int64?
+  /// 範囲で選ぶときの起点。
+  private var anchorID: Int64?
   private(set) var editing: Editing?
   private(set) var status: Status?
   var focus = Focus.search {
@@ -83,12 +97,20 @@ final class MainModel {
 
   // MARK: - 画面が読む値
 
+  /// グループの見出しの要否
+  func startsSection(at index: Int) -> Bool {
+    scope == .all && !groups.isEmpty && (index == 0 || rows[index - 1].groupID != rows[index].groupID)
+  }
+
   var scopes: [ListScope] {
     [.all] + groups.map { .group($0.id) } + [.group(ItemGroup.ungroupedID), .history]
   }
 
   var selectedIndex: Int? { rows.firstIndex { $0.id == selectedID } }
   var selectedRow: ItemRow? { selectedIndex.map { rows[$0] } }
+  /// 選んだ全部の行を、一覧の上からの順に返す。
+  var selectedRows: [ItemRow] { rows.filter { selectedIDs.contains($0.id) } }
+  var hasMultipleSelection: Bool { selectedIDs.count > 1 }
 
   /// 自分で作ったグループを開いていれば、開いているグループを返す。
   var selectedGroup: ItemGroup? {
@@ -136,7 +158,6 @@ final class MainModel {
 
   func resetForOpening() {
     guard finishEditing() else { return }
-    scope = .all
     query = ""
     focus = .search
     status = nil
@@ -155,7 +176,13 @@ final class MainModel {
     } catch {
       report(error)
     }
-    if selectedIndex == nil { selectedID = rows.first?.id }
+    let kept = selectedRows.map(\.id)
+    if selectedIndex == nil {
+      setSelection(Set(kept), cursor: kept.first ?? rows.first?.id)
+    } else {
+      selectedIDs = Set(kept)
+    }
+    if cursorIndex == nil { cursorID = selectedID }
     onReload()
   }
 
@@ -168,9 +195,33 @@ final class MainModel {
   }
 
   func select(rowID: Int64?) {
-    guard rowID != selectedID else { return }
+    guard rowID != selectedID || rowID != cursorID || hasMultipleSelection else { return }
+    if hasMultipleSelection { clearStatus() }
     selectedID = rowID
     onSelectionChange()
+  }
+
+  func select(rowIDs: Set<Int64>, cursor: Int64) {
+    guard rowIDs != selectedIDs || cursor != cursorID else { return }
+    let anchor = rows.firstIndex { $0.id == anchorID }, end = rows.firstIndex { $0.id == cursor }
+    let range = if let anchor, let end { Set(rows[min(anchor, end)...max(anchor, end)].map(\.id)) } else { Set<Int64>() }
+    let start = range == rowIDs ? anchorID : cursor
+    setSelection(rowIDs, cursor: rowIDs.contains(cursor) ? cursor : rows.first { rowIDs.contains($0.id) }?.id)
+    cursorID = cursor
+    anchorID = start
+    selectionDidGrow()
+  }
+
+  /// 複数を選んだら、⌘⌫ と ⌘A を項目に効かせる。
+  private func selectionDidGrow() {
+    clearStatus()
+    if hasMultipleSelection { focus = .items }
+    onSelectionChange()
+  }
+
+  private func setSelection(_ ids: Set<Int64>, cursor: Int64?) {
+    selectedID = cursor
+    selectedIDs.formUnion(ids)
   }
 
   func setQuery(_ query: String) {
@@ -187,6 +238,13 @@ final class MainModel {
     switch command {
     case .selectNext: moveCursor(by: 1)
     case .selectPrevious: moveCursor(by: -1)
+    case .extendNext: extendSelection(by: 1)
+    case .extendPrevious: extendSelection(by: -1)
+    case .selectAll: if let selectedID { select(rowIDs: Set(rows.map(\.id)), cursor: selectedID) }
+    case .collapseSelection: select(rowID: cursorID)
+    case .cursorNext: moveCursorOnly(by: 1)
+    case .cursorPrevious: moveCursorOnly(by: -1)
+    case .toggleSelection: toggleSelection()
     case .nextScope: moveScope(by: 1)
     case .previousScope: moveScope(by: -1)
     case .use:
@@ -204,8 +262,8 @@ final class MainModel {
     case .cancelEdit: endEditing()
     case .switchEditField: switchEditField()
     case .newGroup: beginNewGroup()
-    case .pickGroup: if selectedRow != nil { onShowPicker(groupEntries()) }
-    case .showActions: onShowPicker(actionEntries())
+    case .pickGroup: if !selectedRows.isEmpty { onShowPicker(groupEntries(), hasMultipleSelection ? L10n.text("picker.moveMany", selectedIDs.count) : nil) }
+    case .showActions: onShowPicker(actionEntries(), nil)
     case .cycleSort: cycleSort()
     case .openSettings: onOpenSettings()
     case .removeLatestHistory: removeLatestHistory()
@@ -219,8 +277,30 @@ final class MainModel {
 
   private func moveCursor(by offset: Int) {
     guard !rows.isEmpty else { return }
-    let index = min(max((selectedIndex ?? 0) + offset, 0), rows.count - 1)
+    let index = min(max((cursorIndex ?? 0) + offset, 0), rows.count - 1)
     select(rowID: rows[index].id)
+  }
+
+  private var cursorIndex: Int? { rows.firstIndex { $0.id == cursorID } }
+
+  private func moveCursorOnly(by offset: Int) {
+    guard let index = cursorIndex, rows.indices.contains(index + offset) else { return }
+    cursorID = rows[index + offset].id
+    anchorID = cursorID
+    focus = .items
+    onSelectionChange()
+  }
+
+  private func toggleSelection() {
+    guard let cursorID, selectedIDs != [cursorID] else { return }
+    select(rowIDs: selectedIDs.symmetricDifference([cursorID]), cursor: cursorID)
+  }
+
+  private func extendSelection(by offset: Int) {
+    guard let index = cursorIndex, rows.indices.contains(index + offset) else { return }
+    let cursor = index + offset
+    let anchor = rows.firstIndex { $0.id == anchorID } ?? index
+    select(rowIDs: Set(rows[min(anchor, cursor)...max(anchor, cursor)].map(\.id)), cursor: rows[cursor].id)
   }
 
   private func moveScope(by offset: Int) {
@@ -233,16 +313,24 @@ final class MainModel {
     let index = firstVisibleRow() + number - 1
     guard rows.indices.contains(index) else { return }
     select(rowID: rows[index].id)
-    perform(.use(plainText: false))
+    perform(.use)
   }
 
   private func copySelection() -> Bool {
-    guard let id = selectedRow?.id else { return false }
+    let ids = selectedRows.map(\.id)
+    guard !ids.isEmpty else { return false }
     return attempt {
-      guard let item = try store.item(id) else { throw StoreError.notFound }
-      writer.write(item.body, to: pasteboard)
+      writer.write(Self.joined(try store.items(ids).map(\.body)), to: pasteboard)
       // クリップボードには載せ終えているため、使った回数の保存に失敗しても成功とする。
-      try? store.countUse(id)
+      try? store.countUse(ids)
+    }
+  }
+
+  /// 改行でつなぐ。改行で終わる中身の後には、改行を重ねない。
+  private static func joined(_ bodies: [String]) -> String {
+    bodies.dropFirst().reduce(into: bodies.first ?? "") { text, body in
+      if text.last?.isNewline != true { text += "\n" }
+      text += body
     }
   }
 
@@ -250,6 +338,7 @@ final class MainModel {
 
   private func beginEditing(_ field: Field) {
     guard finishEditing(), let row = selectedRow else { return }
+    guard !hasMultipleSelection else { return showError("status.oneOnly") }
     guard row.isRegistered else { return showError("status.historyReadOnly") }
     attempt {
       guard let item = try store.item(row.id) else { throw StoreError.notFound }
@@ -351,39 +440,33 @@ final class MainModel {
   // MARK: - 削除・移動・元に戻す
 
   private func deleteSelection() {
-    guard let index = selectedIndex else { return }
-    let done = attempt { remember(.item(try store.delete(rows[index].id))) }
-    guard done else { return }
-    selectNeighbor(of: index)
-    show(L10n.text("status.deleted"))
+    let ids = selectedRows.map(\.id)
+    guard !ids.isEmpty, attempt({ remember(.items(try store.delete(ids))) }) else { return }
+    selectNeighbor(of: ids)
+    show(ids.count == 1 ? L10n.text("status.deleted") : L10n.text("status.deletedMany", ids.count))
   }
 
-  func moveSelection(to groupID: Int64) {
-    guard let index = selectedIndex else { return }
-    move(rowID: rows[index].id, to: groupID)
-  }
+  func moveSelection(to groupID: Int64) { move(rowIDs: selectedRows.map(\.id), to: groupID) }
 
-  func move(rowID: Int64, to groupID: Int64) {
-    guard let index = rows.firstIndex(where: { $0.id == rowID }), rows[index].groupID != groupID else { return }
-    let done = attempt {
-      guard let item = try store.item(rowID) else { throw StoreError.notFound }
-      try store.move(rowID, to: groupID, now: .now)
-      remember(.item(item))
-    }
-    guard done else { return }
+  func move(rowIDs: [Int64], to groupID: Int64) {
+    let ids = rows.filter { rowIDs.contains($0.id) && $0.groupID != groupID }.map(\.id)
+    let limit = historyLimit()
+    // 超えた分は次のコピーで消えるため、移さない。
+    if groupID == ItemGroup.unregisteredID, ids.count > limit { return showError("status.historyLimit", limit) }
+    guard !ids.isEmpty, attempt({ remember(.items(try store.move(ids, to: groupID, now: .now))) }) else { return }
     let staysVisible = scope == .all && groupID != ItemGroup.unregisteredID
-    if staysVisible { reload() } else { selectNeighbor(of: index) }
-    let target = groupID == ItemGroup.unregisteredID ? ListScope.history : .group(groupID)
-    show(L10n.text("status.moved", name(of: target)))
+    if staysVisible { reload() } else { selectNeighbor(of: ids) }
+    let target = name(of: groupID == ItemGroup.unregisteredID ? .history : .group(groupID))
+    show(ids.count == 1 ? L10n.text("status.moved", target) : L10n.text("status.movedMany", ids.count, target))
   }
 
   private func undo() {
     guard let last = undoStack.last else { return show(L10n.text("status.nothingToUndo")) }
     let done = attempt {
       switch last {
-      case .item(let item):
-        try store.restore(item)
-        selectedID = item.id
+      case .items(let items):
+        try store.restore(items)
+        setSelection(Set(items.map(\.id)), cursor: items.first?.id)
       case .group(let deleted):
         try store.restoreGroup(deleted)
         scope = .group(deleted.group.id)
@@ -408,8 +491,11 @@ final class MainModel {
     undoesItemsFirst = false
   }
 
-  private func selectNeighbor(of index: Int) {
-    let next = rows.indices.contains(index + 1) ? rows[index + 1] : index > 0 ? rows[index - 1] : nil
+  /// 消えた行の次の行を選ぶ。無ければ前の行を選ぶ。
+  private func selectNeighbor(of ids: [Int64]) {
+    let last = rows.lastIndex { ids.contains($0.id) } ?? 0
+    let isLeft = { (row: ItemRow) in !ids.contains(row.id) }
+    let next = rows[last...].first(where: isLeft) ?? rows[..<last].last(where: isLeft)
     selectedID = next?.id
     reload()
   }
@@ -438,6 +524,7 @@ final class MainModel {
 
   private func moveItem(by offset: Int) {
     guard let index = selectedIndex else { return }
+    guard !hasMultipleSelection else { return showError("status.oneOnly") }
     guard canReorder else { return showError("status.manualOnly") }
     guard rows.indices.contains(index + offset) else { return }
     moveItem(rows[index].id, toRow: offset > 0 ? index + 2 : index - 1)
@@ -511,8 +598,8 @@ final class MainModel {
     onStatusChange()
   }
 
-  private func showError(_ key: String) {
-    status = Status(text: L10n.text(key), isError: true)
+  private func showError(_ key: String, _ number: Int? = nil) {
+    status = Status(text: number.map { L10n.text(key, $0) } ?? L10n.text(key), isError: true)
     onStatusChange()
   }
 
@@ -540,7 +627,7 @@ final class MainModel {
     case .emptyGroupName: showError("status.groupNameEmpty")
     case .duplicateGroupName: showError("status.groupNameTaken")
     case .unregisteredItem: showError("status.historyReadOnly")
-    case .fixedGroup, .notFound, nil: showError("status.saveFailed")
+    case .fixedGroup, .notFound, nil: showError(editing == nil ? "status.failed" : "status.saveFailed")
     }
   }
 }

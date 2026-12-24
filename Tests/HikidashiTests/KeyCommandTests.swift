@@ -21,8 +21,8 @@ private func press(_ characters: String, _ code: UInt16 = 0, _ flags: NSEvent.Mo
     let table: [(NSEvent, Command)] = [
       (press("", Key.down), .selectNext), (press("", Key.up), .selectPrevious),
       (press("", Key.left), .previousScope), (press("", Key.right), .nextScope),
-      (press("\r", Key.return), .use(plainText: false)), (press("\u{3}", Key.enter), .use(plainText: false)),
-      (press("\r", Key.return, .shift), .use(plainText: true)),
+      (press("\r", Key.return), .use), (press("\u{3}", Key.enter), .use),
+      (press("\r", Key.return, .shift), .use),
       (press("c", 8, .command), .copyKeepingOpen), (press("e", 14, .command), .editName),
       (press("g", 5, .command), .pickGroup), (press("n", 45, .command), .newItem),
       (press("\u{7f}", Key.delete, .command), .deleteSelection), (press("z", 6, .command), .undo),
@@ -59,6 +59,28 @@ private func press(_ characters: String, _ code: UInt16 = 0, _ flags: NSEvent.Mo
     editing.isEditing = true
     #expect(command(for: press("w", 13, .command), in: editing) == .close)
     #expect(command(for: press("q", 12, .command), in: editing) == .quit)
+  }
+
+  @Test func selectionKeys() {
+    let table: [(NSEvent, Command)] = [
+      (press("", Key.down, .shift), .extendNext), (press("", Key.up, .shift), .extendPrevious),
+      (press("", Key.down, .option), .cursorNext), (press("", Key.up, .option), .cursorPrevious),
+      (press("\r", Key.return, .option), .toggleSelection), (press("a", 0, .command), .selectAll),
+    ]
+    for (event, expected) in table { #expect(command(for: event, in: idle) == expected) }
+    var searching = idle
+    searching.queryIsEmpty = false
+    #expect(command(for: press("a", 0, .command), in: searching) == nil)
+    searching.focus = .items
+    #expect(command(for: press("a", 0, .command), in: searching) == .selectAll)
+    var several = idle
+    several.hasMultipleSelection = true
+    #expect(command(for: press("\u{1b}", Key.escape), in: several) == .collapseSelection)
+    #expect(command(for: press("w", 13, .command), in: several) == .close)
+    var groups = idle
+    groups.focus = .groups
+    #expect(command(for: press("", Key.down, .shift), in: groups) == nil)
+    #expect(command(for: press("\r", Key.return, .option), in: groups) == nil)
   }
 
   @Test func typingGoesToTheField() {
