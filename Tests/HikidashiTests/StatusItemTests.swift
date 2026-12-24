@@ -50,13 +50,16 @@ struct StatusItemTests {
     #expect(opacity(5, 13) == 0, "つまみの左")
   }
 
-  @Test("アイコンの読み上げは、記録の状態を伝える")
-  func imageDescribesState() {
+  @Test("一時停止すると薄い表示と説明文に変わり、再開すると戻る")
+  func pausedStateIsShown() {
     let button = NSStatusBarButton()
 
-    button.show(isPaused: false)
-    #expect(button.image?.accessibilityDescription == L10n.text("app.name"))
-    button.show(isPaused: true)
-    #expect(button.image?.accessibilityDescription == L10n.text("history.paused"))
+    for isPaused in [false, true, false] {
+      button.show(isPaused: isPaused)
+      let description = L10n.text(isPaused ? "history.paused" : "app.name")
+      #expect(button.appearsDisabled == isPaused)
+      #expect(button.toolTip == description)
+      #expect(button.image?.accessibilityDescription == description)
+    }
   }
 }
