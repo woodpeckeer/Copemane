@@ -35,7 +35,7 @@ struct StatusItemTests {
     image.draw(in: NSRect(x: 0, y: 0, width: 18, height: 18))
     NSGraphicsContext.restoreGraphicsState()
 
-    // 描いた絵の不透明度。座標は左下が原点の pt
+    // 左下が原点の pt で見た不透明度
     func opacity(_ x: Int, _ y: Int) -> CGFloat? {
       bitmap.colorAt(x: x * scale, y: (18 - y) * scale - 1)?.alphaComponent
     }

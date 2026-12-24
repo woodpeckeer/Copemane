@@ -3,7 +3,7 @@ import AppKit
 extension NSStatusBarButton {
   /// 記録中・一時停止中の表示
   func show(isPaused: Bool) {
-    // メニューバー管理アプリが見分けるための固定の名前
+    // メニューバー管理アプリ向けの固定名
     setAccessibilityIdentifier("Hikidashi.StatusItem")
     let description = isPaused ? L10n.text("history.paused") : L10n.text("app.name")
     image = .drawer(description: description)
@@ -13,9 +13,9 @@ extension NSStatusBarButton {
 }
 
 extension NSImage {
-  /// アプリのアイコンを単色にした、メニューバー用の引き出し
+  /// メニューバー用の単色の引き出し
   fileprivate static func drawer(description: String) -> NSImage {
-    // 整数の座標にそろえ、1 倍の画面でのにじみを防ぐ。
+    // にじみ防止の整数座標
     let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
       NSColor.black.setFill()
 
