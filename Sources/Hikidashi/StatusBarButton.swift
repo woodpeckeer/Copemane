@@ -3,7 +3,7 @@ import AppKit
 extension NSStatusBarButton {
   /// 記録中・一時停止中の表示
   func show(isPaused: Bool) {
-    // メニューバー管理アプリ向けの固定名
+    // 外部アプリ向けの固定名
     setAccessibilityIdentifier("Hikidashi.StatusItem")
     let description = isPaused ? L10n.text("history.paused") : L10n.text("app.name")
     image = .drawer(description: description)
