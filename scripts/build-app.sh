@@ -12,10 +12,10 @@ app=build/Hikidashi.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Resources/Info.plist "$app/Contents/"
-cp Resources/AppIcon.icns "$app/Contents/Resources/"
+cp Resources/AppIcon.icns LICENSE THIRD_PARTY_LICENSES.txt "$app/Contents/Resources/"
 cp "$bin/Hikidashi" "$app/Contents/MacOS/"
 cp -R "$bin"/*.bundle "$app/Contents/Resources/"
 
-codesign --force --options runtime --sign "Apple Development" "$app"
+codesign --force --options runtime --sign "${SIGN_IDENTITY:-Apple Development}" "$app"
 codesign --verify --deep --strict "$app"
 echo "$app"

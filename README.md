@@ -1,83 +1,79 @@
 # Hikidashi
 
-名前と値を登録し、グループに分けて呼び出せる、自分用のクリップボードアプリ。コピーした文字と画像の履歴も残す。通信はしない。
+[日本語](README.ja.md)
 
-macOS 27 以降で動く。
+A clipboard app for macOS that keeps the text you reuse as name and value pairs, sorted into groups. It also keeps a history of the text and images you copy. It never connects to the network.
 
-## 導入と更新
+- **Named items:** save an address, a command, or a reply under a name, and find it by typing the name
+- **Groups:** sort items into groups, move several at once, and undo with `⌘Z`
+- **Keyboard first:** open, search, copy, edit, and organize without the mouse
+- **History:** recent text and images, with apps you can exclude
+- **Backups:** saved items are backed up once a day on your Mac
+- **Import from Maccy**
+- English and Japanese
 
-Xcode と「Apple Development」の証明書が要る。
+Requires macOS 27 or later.
+
+## Install
+
+There is no prebuilt app. Build it with Xcode:
 
 ```bash
-scripts/build-app.sh
-```
-
-`build/Hikidashi.app` ができる。動いている Hikidashi を終了してから、`/Applications` の Hikidashi を置き換える。
-
-```bash
+SIGN_IDENTITY=- scripts/build-app.sh
 ditto build/Hikidashi.app /Applications/Hikidashi.app
 ```
 
-## 使い方
+Quit Hikidashi before replacing it with a new version.
 
-`⌥V` でウインドウを開き、文字を入力して絞り込み、`↑` `↓` で選択して `Return` を押すとクリップボードにコピーされる。元のアプリで `⌘V` を押してペーストする。
+`SIGN_IDENTITY=-` signs the app without a certificate. macOS may ask again for permission to read the clipboard after each update. If you have an "Apple Development" certificate, leave out `SIGN_IDENTITY=-`.
 
-| キー | 動き |
+## Usage
+
+Press `⌥V` to open the window, type to filter, choose with `↑` `↓`, and press `Return` to copy. Then paste with `⌘V` in your app.
+
+| Key | Action |
 |---|---|
-| `⌘1`〜`⌘9` | 見えている行の上から 1〜9 番目をコピーして閉じる |
-| `⌘C` | ウインドウを閉じずにコピーする |
-| `←` `→` | 左の一覧の選択を移動する（検索中は `⌘[` `⌘]`） |
-| `⌘E` | 名前と値を編集する |
-| `⌘G` | グループに移動する。履歴の項目は、グループを選択すると登録される |
-| `⌘N` / `⇧⌘N` | 項目を追加する / グループを追加する |
-| `⇧↑` `⇧↓` / `⌘A` | 連続して選択する / 表示中の項目をすべて選択する |
-| `⌥↑` `⌥↓` / `⌥⏎` | 選択を変えずに移動する / 移動先の項目を選択・選択解除する |
-| `⌘⌫` / `⌘Z` | 削除する / 直前の削除や移動を取り消す |
-| `⌥⌘↑` `⌥⌘↓` | 上下に移動する（並び順が「手動」のとき） |
-| `⇧⌘S` | 並び順を切り替える |
-| `⌥⌘⌫` | 最新の履歴を 1 件削除する |
-| `⌘K` | 使用できる操作の一覧を表示する |
-| `⌘,` | 設定を開く |
-| `⌘Q` | Hikidashi を終了する（コピーの記録も止まる） |
+| `⌘1`–`⌘9` | Copy the first to ninth visible row and close |
+| `⌘C` | Copy and keep the window open |
+| `←` `→` | Move between groups (`⌘[` `⌘]` while searching) |
+| `⌘E` | Edit the name and value |
+| `⌘G` | Move to a group. A history item is saved when you choose a group |
+| `⌘N` / `⇧⌘N` | New item / new group |
+| `⇧↑` `⇧↓` / `⌘A` | Extend the selection / select all |
+| `⌥↑` `⌥↓` / `⌥⏎` | Move without changing the selection / select or deselect the current item |
+| `⌘⌫` / `⌘Z` | Delete / undo the last deletion or move |
+| `⌥⌘↑` `⌥⌘↓` | Reorder (when sorted manually) |
+| `⇧⌘S` | Change the sort order |
+| `⌥⌘⌫` | Remove the latest history item |
+| `⌘K` | Show every available action |
+| `⌘,` | Settings |
+| `⌘Q` | Quit (recording stops) |
 
-## 画像
+## Images
 
-- 文字と画像の両方を持つコピーは、文字として残す。Finder でコピーしたファイルは、画像として残さない
-- 1 枚 10 MB まで残す。履歴の画像の合計が 500 MB を超えると、古い画像から削除する。合計は設定で変更できる
-- 登録した画像は合計に数えず、自動では削除しない。編集できるのは名前だけ
-- 画像を削除しても、保存データのファイルは小さくならない。空いた分は次の画像に使う
-- 画像を含む複数の項目は、まとめてコピーできない
+- A copy that has both text and an image is kept as text. Files copied in Finder are not kept as images
+- Images up to 10 MB are kept. When history images exceed 500 MB in total, the oldest are removed. You can change the total in Settings
+- Saved images do not count toward the total and are never removed automatically
 
-## データの場所
+## Privacy and data
 
-| 場所 | 内容 |
-|---|---|
-| `~/Library/Application Support/Hikidashi/hikidashi.sqlite` | 登録した項目と履歴。暗号化はしていない |
-| `~/Library/Application Support/Hikidashi/Backups/` | 登録した項目、グループ、並び順の設定のバックアップ。1 日 1 つ、7 つまで。登録した画像は `images` フォルダに 1 つずつ |
+- Data stays in `~/Library/Application Support/Hikidashi/`. **It is not encrypted**
+- Content that password managers mark as concealed is not recorded. Add apps that do not mark it to "Apps not recorded" in Settings
+- `Backups/` keeps up to seven backups of your saved items, made at most once a day. An item you delete stays in older backups until they are replaced
+- If the data cannot be opened and a backup is restored, the original file stays in the same folder as `hikidashi.sqlite.broken-<time>`. It contains your history, so delete it when you no longer need it
 
-設定画面の「バックアップから復元」で復元できる。復元前のデータも、同じ一覧から復元できる。登録した項目を削除しても、削除する前のバックアップには残る。すぐに削除したいときは `Backups` の中のファイルも削除する。
-
-保存データを開けずにバックアップから復元したときは、元のファイルを `hikidashi.sqlite.broken-<時刻>` という名前で同じフォルダに残す。履歴も含むため、不要になったら削除する。
-
-パスワード管理アプリが「残さない」印を付けた内容は記録しない。印を付けないアプリは、設定の「記録しないアプリ」に追加する。
-
-## 開発
+## Development
 
 ```bash
 swift test
 ```
 
-普段のデータを使わずに試すときは、保存場所を変えて起動する。
+To try a build without touching your data, use another data folder:
 
 ```bash
 open -n build/Hikidashi.app --args -dataFolder "$(mktemp -d)"
 ```
 
-試している間にコピーした文字と画像も、試験用の場所に記録する。
+## License
 
-アイコンの絵は `scripts/make-icon.swift` で描く。直したら、次の 2 行で `Resources/AppIcon.icns` に書き出す。
-
-```bash
-swift scripts/make-icon.swift /tmp/AppIcon.iconset
-iconutil -c icns /tmp/AppIcon.iconset -o Resources/AppIcon.icns
-```
+[MIT](LICENSE). Licenses of the libraries used are in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
