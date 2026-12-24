@@ -68,6 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     model.checkClipboard = { monitor.check() }
     model.isRecordingPaused = { settings.rules.isPaused }
     model.historyLimit = { settings.rules.limit }
+    model.historyImageBytes = { settings.rules.imageBytes }
     model.onTogglePause = { [weak self] in self?.togglePause() }
     model.onOpenSettings = { [weak self] in self?.openSettings() }
     model.onQuit = { NSApp.terminate(nil) }
@@ -95,9 +96,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private func backUp() {
     guard let store = parts?.store else { return }
     do {
-      try files.backup.runIfNeeded(store: store, now: .now)
+      guard try files.backup.runIfNeeded(store: store, now: .now) != nil else { return }
     } catch {
-      Self.log.error("控えを作れない: \(String(describing: type(of: error)), privacy: .public)")
+      return Self.log.error("控えを作れない: \(String(describing: type(of: error)), privacy: .public)")
+    }
+    do {
+      try files.backup.removeUnusedImages()
+    } catch {
+      Self.log.error("控えの不要な画像を消せない: \(String(describing: type(of: error)), privacy: .public)")
     }
   }
 
@@ -187,13 +193,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     guard let parts, parts.model.finishEditing(), Dialog.confirm(L10n.text("restore.title", files.date(of: file)), detail: L10n.text("restore.detail"), action: L10n.text("restore.confirm"))
     else { return }
     do {
-      try files.backup.restoreKeepingCurrent(file, into: parts.store)
+      let missing = try files.backup.restoreKeepingCurrent(file, into: parts.store)
       parts.model.forgetUndo()
       parts.model.reload()
-      Dialog.show(L10n.text("restore.done"))
+      Dialog.show(L10n.text("restore.done"), detail: missingImagesText(missing))
     } catch {
       Dialog.show(L10n.text("restore.failed"))
     }
+  }
+
+  private func missingImagesText(_ count: Int) -> String {
+    count == 0 ? "" : L10n.text("restore.missingImages", count)
   }
 
   // MARK: - 保存データを開けないとき
@@ -215,11 +225,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       switch Dialog.askAboutBrokenData(reason: failure, isMissing: isMissing, canRestore: !backups.isEmpty) {
       case .restore:
         do {
-          let (store, used) = try Store.replacingBrokenFile(at: path, withFirstReadableOf: backups, now: .now)
+          let (store, used, missingImages) = try Store.replacingBrokenFile(at: path, withFirstReadableOf: backups, now: .now)
+          let missing = missingImagesText(missingImages)
           let restored = L10n.text("broken.restored", files.date(of: used))
           if isMissing {
-            Dialog.show(restored)
-          } else if Dialog.confirm(restored, detail: L10n.text("broken.kept"), action: L10n.text("broken.show"), cancel: L10n.text("common.ok")) {
+            Dialog.show(restored, detail: missing)
+          } else if Dialog.confirm(restored, detail: [missing, L10n.text("broken.kept")].filter { !$0.isEmpty }.joined(separator: "\n\n"), action: L10n.text("broken.show"), cancel: L10n.text("common.ok")) {
             NSWorkspace.shared.activateFileViewerSelecting([files.database])
           }
           return store

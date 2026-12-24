@@ -10,4 +10,11 @@ struct ClipboardWriter {
     pasteboard.setString(text, forType: .string)
     pasteboard.setString("", forType: Self.ownType)
   }
+
+  /// TIFF を省いた書き込み
+  func write(png: Data, to pasteboard: NSPasteboard) {
+    pasteboard.clearContents()
+    pasteboard.setData(png, forType: .png)
+    pasteboard.setString("", forType: Self.ownType)
+  }
 }

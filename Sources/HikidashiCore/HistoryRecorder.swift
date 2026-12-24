@@ -15,12 +15,17 @@ public struct CopiedText: Sendable {
 
 public struct RecordingRules: Equatable, Sendable {
   public var limit: Int
+  /// 履歴の画像の合計の上限
+  public var imageBytes: Int
   public var ignoredApps: Set<String>
   public var recordsUniversalClipboard: Bool
   public var isPaused: Bool
 
-  public init(limit: Int = 200, ignoredApps: Set<String> = [], recordsUniversalClipboard: Bool = true, isPaused: Bool = false) {
+  public init(
+    limit: Int = 200, imageBytes: Int = 500_000_000, ignoredApps: Set<String> = [], recordsUniversalClipboard: Bool = true, isPaused: Bool = false
+  ) {
     self.limit = limit
+    self.imageBytes = imageBytes
     self.ignoredApps = ignoredApps
     self.recordsUniversalClipboard = recordsUniversalClipboard
     self.isPaused = isPaused
@@ -31,7 +36,7 @@ public enum RecordResult: Equatable, Sendable {
   case added(Int64), movedToTop(Int64), skipped
 }
 
-/// コピーされた文字を履歴に載せるか判断し、載せるものを保存する。
+/// コピーされた文字と画像を、規則に従って履歴に残す。
 public struct HistoryRecorder: Sendable {
   /// コピー元のアプリが、残さないでほしい中身に付ける印（https://nspasteboard.org）。
   private static let privateTypes: Set<String> = [
@@ -58,22 +63,38 @@ public struct HistoryRecorder: Sendable {
     guard shouldRead(types: copied.types, sourceBundleID: copied.sourceBundleID, rules: rules), !copied.text.isBlank else {
       return .skipped
     }
-    return try store.queue.write { db in
-      let same = try Store.items(withSameBodyAs: copied.text, db)
+    let item = Item(id: 0, groupID: ItemGroup.unregisteredID, name: "", body: copied.text, position: 0, useCount: 0, copiedAt: now)
+    return try record(item, rules: rules)
+  }
+
+  public func record(_ image: ImageContent, types: Set<String>, sourceBundleID: String?, rules: RecordingRules, now: Date) throws -> RecordResult {
+    guard shouldRead(types: types, sourceBundleID: sourceBundleID, rules: rules) else { return .skipped }
+    return try record(Item(image, name: "", groupID: ItemGroup.unregisteredID, now: now), rules: rules)
+  }
+
+  private func record(_ item: Item, rules: RecordingRules) throws -> RecordResult {
+    try store.queue.write { db in
+      let same = try Store.items(withSameContentAs: item, db)
       if same.contains(where: { $0.groupID != ItemGroup.unregisteredID }) { return .skipped }
       if let existing = same.first {
-        try db.execute(sql: "UPDATE item SET copiedAt = ? WHERE id = ?", arguments: [now.timeIntervalSince1970, existing.id])
+        try db.execute(sql: "UPDATE item SET copiedAt = ? WHERE id = ?", arguments: [item.copiedAt.timeIntervalSince1970, existing.id])
         return .movedToTop(existing.id)
       }
-      let added = try Store.insert(name: "", body: copied.text, groupID: ItemGroup.unregisteredID, now: now, db)
+      let id = try Store.append(item, db)
       try Self.trim(to: rules.limit, db)
-      return .added(added.id)
+      try Self.trimImages(to: rules.imageBytes, db)
+      return .added(id)
     }
   }
 
   /// 上限を超えた古い履歴を消す。
   public func trim(to limit: Int) throws {
     try store.queue.write { try Self.trim(to: limit, $0) }
+  }
+
+  /// 合計が上限を超えた分の、古い画像の履歴を消す。
+  public func trimImages(to bytes: Int) throws {
+    try store.queue.write { try Self.trimImages(to: bytes, $0) }
   }
 
   @discardableResult
@@ -90,6 +111,20 @@ public struct HistoryRecorder: Sendable {
         )
         """,
       arguments: [ItemGroup.unregisteredID, max(limit, 0)]
+    )
+  }
+
+  private static func trimImages(to bytes: Int, _ db: Database) throws {
+    try db.execute(
+      sql: """
+        DELETE FROM item WHERE id IN (
+          SELECT id FROM (
+            SELECT item.id, SUM(itemImage.byteCount) OVER (ORDER BY item.copiedAt DESC, item.id DESC) AS total
+            FROM item JOIN itemImage ON itemImage.itemID = item.id WHERE item.groupID = ?
+          ) WHERE total > ?
+        )
+        """,
+      arguments: [ItemGroup.unregisteredID, max(bytes, 0)]
     )
   }
 }

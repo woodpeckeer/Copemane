@@ -40,8 +40,40 @@ final class SettingsWindowController: NSWindowController {
   }
 }
 
-private final class EscapableWindow: NSWindow {
+final class EscapableWindow: NSWindow {
   override func cancelOperation(_ sender: Any?) { performClose(sender) }
+
+  /// 入力中の値を確定してから閉じる。
+  override func close() {
+    makeFirstResponder(nil)
+    super.close()
+  }
+}
+
+/// 上限の入力欄。入力を終えたときに反映する。
+private struct LimitField: View {
+  let title: String
+  @Binding var value: Int
+  @State private var typed: Int?
+  @FocusState private var isFocused: Bool
+
+  var body: some View {
+    TextField(title, value: $typed, format: .number)
+      .textFieldStyle(.roundedBorder)
+      .focused($isFocused)
+      .onAppear { typed = value }
+      .onSubmit(apply)
+      .onChange(of: isFocused) { if !isFocused { apply() } }
+      .onExitCommand {
+        typed = value
+        isFocused = false
+      }
+  }
+
+  private func apply() {
+    if let typed, typed != value { value = typed }
+    typed = value
+  }
 }
 
 struct SettingsView: View {
@@ -58,8 +90,8 @@ struct SettingsView: View {
         if loginFailed { Text(L10n.text("settings.login.failed")).foregroundStyle(.red) }
       }
       Section(L10n.text("settings.history")) {
-        TextField(L10n.text("settings.limit"), value: $settings.rules.limit, format: .number)
-          .textFieldStyle(.roundedBorder)
+        LimitField(title: L10n.text("settings.limit"), value: $settings.rules.limit)
+        LimitField(title: L10n.text("settings.imageLimit"), value: $settings.imageMegabytes)
         Toggle(L10n.text("settings.universal"), isOn: $settings.rules.recordsUniversalClipboard)
       }
       Section(L10n.text("settings.ignored")) {

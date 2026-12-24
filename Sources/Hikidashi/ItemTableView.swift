@@ -27,6 +27,7 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
   private var isSyncing = false
   private var lines: [Line] = []
   private var lineOfItem: [Int64: Int] = [:]
+  private let thumbnails = NSCache<NSNumber, NSImage>()
 
   init(model: MainModel) {
     self.model = model
@@ -114,7 +115,9 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
     }
     if shownEditing != .some(id) {
       shownEditing = .some(id)
-      editor.load(name: model.draftName, body: model.draftBody)
+      let image = model.editingImageRow
+      editor.leading = ItemCell.leading(hasHeaders: hasHeaders)
+      editor.load(name: model.draftName, body: model.draftBody, image: image?.image, thumbnail: image.flatMap(thumbnail))
       reload()
       if id == nil { table.scrollRowToVisible(0) }
       table.layoutSubtreeIfNeeded()
@@ -189,11 +192,22 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
 
   private func itemRow(at row: Int) -> ItemRow? { itemIndex(at: row).map { model.rows[$0] } }
 
+  /// 画面に出た行の分だけを、保存データから読む。
+  private func thumbnail(of item: ItemRow) -> NSImage? {
+    guard item.image != nil else { return nil }
+    let key = NSNumber(value: item.id)
+    if let image = thumbnails.object(forKey: key) { return image }
+    guard let image = model.thumbnail(of: item.id).flatMap(NSImage.init(data:)) else { return nil }
+    thumbnails.setObject(image, forKey: key)
+    return image
+  }
+
   func numberOfRows(in tableView: NSTableView) -> Int { lines.count }
 
   func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
     if row == editingRow { return editor.height(in: tableView.bounds.width) }
-    return if case .header = lines[row] { Self.headerHeight } else { Self.rowHeight }
+    if case .header = lines[row] { return Self.headerHeight }
+    return itemRow(at: row)?.image == nil ? Self.rowHeight : ItemCell.imageHeight
   }
 
   func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
@@ -211,8 +225,8 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
     let identifier = NSUserInterfaceItemIdentifier("cell")
     let cell = tableView.makeView(withIdentifier: identifier, owner: nil) as? ItemCell ?? ItemCell()
     cell.identifier = identifier
-    cell.show(item, spokenLabel: model.spokenLabel(for: item))
-    cell.leading = ItemCell.leading + (hasHeaders ? 12 : 0)
+    cell.show(item, thumbnail: thumbnail(of: item), spokenLabel: model.spokenLabel(for: item))
+    cell.leading = ItemCell.leading(hasHeaders: hasHeaders)
     cell.number = number(of: row, first: firstVisibleItem)
     cell.onUse = { [weak self] in self?.use(item.id) }
     return cell
@@ -347,6 +361,14 @@ private final class SectionHeader: NSTableCellView {
 @MainActor
 final class ItemCell: NSTableCellView {
   static let leading: CGFloat = 34
+  static let imageHeight: CGFloat = 48
+
+  static func leading(hasHeaders: Bool) -> CGFloat { leading + (hasHeaders ? 12 : 0) }
+
+  static func thumbnailFrame(x: CGFloat, in bounds: NSRect) -> NSRect {
+    // 文字の欄の余白に合わせた位置
+    NSRect(origin: NSPoint(x: (x + 2).rounded(), y: ((bounds.height - ThumbnailView.size.height) / 2).rounded()), size: ThumbnailView.size)
+  }
 
   static func nameWidth(in width: CGFloat) -> CGFloat { min(max(width * 0.32, 120), 240) }
 
@@ -362,6 +384,8 @@ final class ItemCell: NSTableCellView {
   private let nameLabel = NSTextField(labelWithString: "")
   private let bodyLabel = NSTextField(labelWithString: "")
   private let linesLabel = NSTextField(labelWithString: "")
+  private let thumbnailView = ThumbnailView()
+  var thumbnail: NSImage? { thumbnailView.image }
   private let useButton = NSButton()
 
   init() {
@@ -381,17 +405,22 @@ final class ItemCell: NSTableCellView {
     useButton.refusesFirstResponder = true
     useButton.target = self
     useButton.action = #selector(use)
-    for view in [numberLabel, nameLabel, bodyLabel, linesLabel, useButton] { addSubview(view) }
+    for view in [numberLabel, nameLabel, thumbnailView, bodyLabel, linesLabel, useButton] { addSubview(view) }
     updateColors()
   }
 
   @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-  func show(_ item: ItemRow, spokenLabel: String) {
+  func show(_ item: ItemRow, thumbnail: NSImage?, spokenLabel: String) {
     nameLabel.stringValue = item.name
     bodyLabel.stringValue = item.preview.trimmingCharacters(in: .whitespacesAndNewlines)
       .replacing(/\s*\n\s*/, with: " ")
     linesLabel.stringValue = item.lineCount > 1 ? L10n.text("item.lines", item.lineCount) : ""
+    thumbnailView.show(thumbnail, of: item.image)
+    if let image = item.image {
+      bodyLabel.stringValue = item.name == image.sizeText ? "" : image.sizeText
+      linesLabel.stringValue = image.byteText
+    }
     setAccessibilityElement(true)
     setAccessibilityRole(.staticText)
     setAccessibilityLabel(spokenLabel)
@@ -401,6 +430,7 @@ final class ItemCell: NSTableCellView {
   /// クリックで編集に入る欄。余白なら nil。
   func field(at point: NSPoint) -> MainModel.Field? {
     if !nameLabel.stringValue.isEmpty, (nameLabel.frame.minX...nameLabel.frame.maxX).contains(point.x) { return .name }
+    guard thumbnailView.isHidden else { return nil }
     return (bodyLabel.frame.minX...bodyLabel.frame.maxX).contains(point.x) ? .body : nil
   }
 
@@ -413,6 +443,7 @@ final class ItemCell: NSTableCellView {
   private func updateColors() {
     let color: NSColor = backgroundStyle == .emphasized ? .alternateSelectedControlTextColor.withAlphaComponent(0.85) : .secondaryLabelColor
     for label in [numberLabel, bodyLabel, linesLabel] { label.textColor = color }
+    thumbnailView.isEmphasized = backgroundStyle == .emphasized
   }
 
   override func layout() {
@@ -428,7 +459,11 @@ final class ItemCell: NSTableCellView {
     // 名前が無い行は、中身を名前の位置から出す。
     let nameWidth = nameLabel.stringValue.isEmpty ? 0 : Self.nameWidth(in: bounds.width)
     place(nameLabel, x: leading, width: nameWidth, height: 17)
-    let bodyX = leading + (nameWidth > 0 ? nameWidth + 10 : 0)
+    var bodyX = leading + (nameWidth > 0 ? nameWidth + 10 : 0)
+    if !thumbnailView.isHidden {
+      thumbnailView.frame = Self.thumbnailFrame(x: bodyX, in: bounds)
+      bodyX += ThumbnailView.size.width + 8
+    }
     place(bodyLabel, x: bodyX, width: bounds.width - 44 - linesWidth - bodyX, height: 16)
   }
 }

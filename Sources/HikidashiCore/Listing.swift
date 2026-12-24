@@ -14,8 +14,9 @@ extension Store {
       let rows = try Row.fetchAll(
         db,
         sql: """
-          SELECT item.id, item.groupID, item.name, item.position, item.useCount, item.copiedAt, item.lineCount, item.preview
-          FROM item JOIN itemGroup ON itemGroup.id = item.groupID
+          SELECT item.id, item.groupID, item.name, item.position, item.useCount, item.copiedAt, item.lineCount, item.preview,
+            itemImage.width, itemImage.height, itemImage.byteCount
+          FROM item JOIN itemGroup ON itemGroup.id = item.groupID LEFT JOIN itemImage ON itemImage.itemID = item.id
           WHERE \(condition)
           ORDER BY \(Self.order(for: scope))
           """,
@@ -49,7 +50,7 @@ extension ItemRow {
   fileprivate init(row: Row) {
     self.init(
       id: row["id"], groupID: row["groupID"], name: row["name"], preview: row["preview"], lineCount: row["lineCount"],
-      position: row["position"], useCount: row["useCount"], copiedAt: Date(timeIntervalSince1970: row["copiedAt"])
+      image: ItemImage(row: row), position: row["position"], useCount: row["useCount"], copiedAt: Date(timeIntervalSince1970: row["copiedAt"])
     )
   }
 

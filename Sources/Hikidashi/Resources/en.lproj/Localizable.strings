@@ -46,13 +46,13 @@
 "hint.item" = "⏎ Copy　⌘E Edit　⌘G Move　⌘K Actions";
 "hint.history" = "⏎ Copy　⌘G Save　⌘K Actions";
 "hint.editing" = "⏎ Save　⇥ Next Field　⌥⏎ New Line　esc Cancel";
-"hint.editingGroup" = "⏎ Save　esc Cancel";
+"hint.editingName" = "⏎ Save　esc Cancel";
 "hint.picker" = "↑↓ Select　⏎ Choose　esc Close";
 "hint.group" = "⏎ Rename　⌘⌫ Delete　⌘K Actions";
 "empty.none" = "Nothing saved yet";
 "empty.none.detail" = "Add text you use often, or press ⌘G on a history item to save it here";
 "empty.group" = "Press ⌘N to add an item, or select one in another list and press ⌘G";
-"empty.history" = "Text you copy appears here";
+"empty.history" = "Text and images you copy appear here";
 "empty.search" = "No results for “%@”";
 "empty.searchAll" = "Search All ⏎";
 "history.noAccess" = "History is off because this app can’t read the clipboard";
@@ -78,7 +78,7 @@
 "settings.login.failed" = "Could not change the login setting";
 "settings.history" = "History";
 "settings.limit" = "Items to keep";
-"settings.universal" = "Record text shared from other devices";
+"settings.universal" = "Record items copied on other devices";
 "settings.ignored" = "Apps not recorded";
 "settings.ignored.add" = "Add App…";
 "settings.ignored.remove" = "Remove";
@@ -150,6 +150,7 @@
 "status.deletedMany" = "Deleted %d items. Press ⌘Z to undo";
 "status.movedMany" = "Moved %d items to “%@”. Press ⌘Z to undo";
 "status.historyLimit" = "History keeps up to %d items. Select fewer items";
+"status.historyImageLimit" = "History keeps up to %d MB of images. Select fewer items";
 "status.oneOnly" = "Select a single item to do this";
 "hint.many" = "%d selected　⏎ Copy all　⌘G Move　⌘⌫ Delete　esc Deselect";
 "hint.manyHistory" = "%d selected　⏎ Copy all　⌘G Save　⌘⌫ Delete　esc Deselect";
@@ -160,6 +161,10 @@
 "item.selected" = "selected";
 "item.notSelected" = "not selected";
 "item.heading" = "heading";
+"settings.imageLimit" = "Total size of images in history (MB)";
+"status.imagesOneByOne" = "Copy images one at a time";
+"item.image.spoken" = "image, %d by %d pixels";
+"restore.missingImages" = "%d images could not be restored because their backup files are missing or damaged";
 "group.list" = "Groups";
 "item.list" = "Items";
 "status.failed" = "Could not finish. Please try again";

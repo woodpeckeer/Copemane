@@ -220,8 +220,8 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
   private var hint: String {
     if isPickerOpen { return L10n.text("hint.picker") }
     switch model.editing {
-    case .item: return L10n.text("hint.editing")
-    case .group: return L10n.text("hint.editingGroup")
+    case .item: return L10n.text(model.editingImageRow == nil ? "hint.editing" : "hint.editingName")
+    case .group: return L10n.text("hint.editingName")
     case nil: break
     }
     if model.focus == .groups, model.selectedGroup != nil { return L10n.text("hint.group") }

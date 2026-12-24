@@ -25,8 +25,19 @@ final class MainModel {
   /// 一覧の中の欄で直せる長さ。これより長いと、1 文字打つたびに待たせる。
   static let longestEditableBody = 200_000
   private static let undoLimit = 50
+  /// 元に戻すためにメモリに持つ画像の合計の上限
+  var undoImageBytes = 100_000_000
 
-  private enum Undo { case items([Item]), group(DeletedGroup) }
+  private enum Undo {
+    case items([Item]), group(DeletedGroup)
+
+    var imageBytes: Int {
+      switch self {
+      case .items(let items): items.reduce(0) { $0 + $1.keptImageBytes }
+      case .group: 0
+      }
+    }
+  }
 
   // 画面への通知
   var onReload: () -> Void = {}
@@ -51,6 +62,7 @@ final class MainModel {
   var checkClipboard: () -> Void = {}
   var isRecordingPaused: () -> Bool = { false }
   var historyLimit: () -> Int = { .max }
+  var historyImageBytes: () -> Int = { .max }
   var onTogglePause: () -> Void = {}
   /// 欄に見えている文字を、draftName と draftBody に入れる。
   var readDraft: () -> Void = {}
@@ -150,9 +162,20 @@ final class MainModel {
   }
 
   func spokenLabel(for row: ItemRow) -> String {
+    if let image = row.image { return spokenLabel(for: row, image) }
     let parts = [row.isRegistered ? "" : L10n.text("scope.unregistered"), row.name, row.preview]
     return parts.filter { !$0.isEmpty }.joined(separator: ", ")
   }
+
+  /// 名前が大きさと同じなら、読み上げは 1 回にする。
+  private func spokenLabel(for row: ItemRow, _ image: ItemImage) -> String {
+    [
+      row.isRegistered ? "" : L10n.text("scope.unregistered"), row.name == image.sizeText ? "" : row.name,
+      L10n.text("item.image.spoken", image.width, image.height), image.byteText,
+    ].filter { !$0.isEmpty }.joined(separator: ", ")
+  }
+
+  func thumbnail(of id: Int64) -> Data? { try? store.thumbnail(id) }
 
   // MARK: - 読み直し
 
@@ -319,8 +342,18 @@ final class MainModel {
   private func copySelection() -> Bool {
     let ids = selectedRows.map(\.id)
     guard !ids.isEmpty else { return false }
+    let hasImage = selectedRows.contains { $0.image != nil }
+    if hasImage, hasMultipleSelection {
+      showError("status.imagesOneByOne")
+      return false
+    }
     return attempt {
-      writer.write(Self.joined(try store.items(ids).map(\.body)), to: pasteboard)
+      if hasImage {
+        guard let png = try store.imageData(ids[0]) else { throw StoreError.notFound }
+        writer.write(png: png, to: pasteboard)
+      } else {
+        writer.write(Self.joined(try store.items(ids).map(\.body)), to: pasteboard)
+      }
       // クリップボードには載せ終えているため、使った回数の保存に失敗しても成功とする。
       try? store.countUse(ids)
     }
@@ -346,7 +379,7 @@ final class MainModel {
       draftName = item.name
       draftBody = item.body
       clearStatus()
-      editing = .item(item.id, field)
+      editing = .item(item.id, item.image == nil ? field : .name)
       onEditingChange()
     }
   }
@@ -363,8 +396,14 @@ final class MainModel {
     onEditingChange()
   }
 
+  /// 編集中の画像の行
+  var editingImageRow: ItemRow? {
+    guard case .item(let id?, _) = editing else { return nil }
+    return rows.first { $0.id == id && $0.image != nil }
+  }
+
   func switchEditField() {
-    guard case .item(let id, let field) = editing else { return }
+    guard case .item(let id, let field) = editing, editingImageRow == nil else { return }
     editing = .item(id, field == .name ? .body : .name)
     onEditingChange()
   }
@@ -449,10 +488,15 @@ final class MainModel {
   func moveSelection(to groupID: Int64) { move(rowIDs: selectedRows.map(\.id), to: groupID) }
 
   func move(rowIDs: [Int64], to groupID: Int64) {
-    let ids = rows.filter { rowIDs.contains($0.id) && $0.groupID != groupID }.map(\.id)
-    let limit = historyLimit()
+    let moving = rows.filter { rowIDs.contains($0.id) && $0.groupID != groupID }
+    let ids = moving.map(\.id)
     // 超えた分は次のコピーで消えるため、移さない。
-    if groupID == ItemGroup.unregisteredID, ids.count > limit { return showError("status.historyLimit", limit) }
+    if groupID == ItemGroup.unregisteredID {
+      let limit = historyLimit()
+      let imageBytes = historyImageBytes()
+      if ids.count > limit { return showError("status.historyLimit", limit) }
+      if moving.compactMap(\.image?.byteCount).reduce(0, +) > imageBytes { return showError("status.historyImageLimit", imageBytes / 1_000_000) }
+    }
     guard !ids.isEmpty, attempt({ remember(.items(try store.move(ids, to: groupID, now: .now))) }) else { return }
     let staysVisible = scope == .all && groupID != ItemGroup.unregisteredID
     if staysVisible { reload() } else { selectNeighbor(of: ids) }
@@ -481,7 +525,9 @@ final class MainModel {
 
   private func remember(_ operation: Undo) {
     undoStack.append(operation)
-    if undoStack.count > Self.undoLimit { undoStack.removeFirst() }
+    while undoStack.count > 1, undoStack.count > Self.undoLimit || undoStack.reduce(0, { $0 + $1.imageBytes }) > undoImageBytes {
+      undoStack.removeFirst()
+    }
     undoesItemsFirst = true
   }
 
@@ -627,7 +673,7 @@ final class MainModel {
     case .emptyGroupName: showError("status.groupNameEmpty")
     case .duplicateGroupName: showError("status.groupNameTaken")
     case .unregisteredItem: showError("status.historyReadOnly")
-    case .fixedGroup, .notFound, nil: showError(editing == nil ? "status.failed" : "status.saveFailed")
+    case .fixedGroup, .notFound, .missingImage, nil: showError(editing == nil ? "status.failed" : "status.saveFailed")
     }
   }
 }
