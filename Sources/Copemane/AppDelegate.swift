@@ -61,7 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       frontmostApp: { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
     )
     let model = MainModel(store: store, writer: ClipboardWriter(), pasteboard: .general)
-    let panel = PanelController(model: model, defaults: .standard)
+    let panel = PanelController(model: model, defaults: .standard, style: settings.style)
     parts = Parts(store: store, settings: settings, monitor: monitor, model: model, panel: panel)
 
     model.canReadClipboard = { monitor.canRead }
@@ -79,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       self?.updateStatusItem()
       model.reload()
     }
+    settings.onStyleChange = { panel.style = $0 }
 
     makeStatusItem()
     panel.prepare()

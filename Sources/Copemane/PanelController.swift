@@ -7,15 +7,23 @@ final class PanelController: NSObject, NSWindowDelegate {
   private static let minimumSize = NSSize(width: 600, height: 360)
   private static let sizeKey = "panelSize"
 
-  let controller: MainViewController
+  private(set) var controller: MainViewController
   private let model: MainModel
   private let defaults: UserDefaults
   private let panel: Panel
 
-  init(model: MainModel, defaults: UserDefaults) {
+  var style: WindowStyle {
+    didSet {
+      panel.appearance = style.appearance
+      if style.theme != oldValue.theme { rebuild() }
+    }
+  }
+
+  init(model: MainModel, defaults: UserDefaults, style: WindowStyle = WindowStyle()) {
     self.model = model
     self.defaults = defaults
-    controller = MainViewController(model: model)
+    self.style = style
+    controller = MainViewController(model: model, palette: style.palette)
     let saved = defaults.string(forKey: Self.sizeKey).map(NSSizeFromString) ?? Self.defaultSize
     let size = NSSize(width: max(saved.width, Self.minimumSize.width), height: max(saved.height, Self.minimumSize.height))
     panel = Panel(
@@ -34,13 +42,31 @@ final class PanelController: NSObject, NSWindowDelegate {
     panel.animationBehavior = .none
     panel.isMovableByWindowBackground = true
     panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-    panel.contentViewController = controller
+    panel.appearance = style.appearance
     panel.minSize = Self.minimumSize
-    panel.setContentSize(size)
+    show(controller, size: size)
     panel.delegate = self
-    panel.keyHandler = { [weak controller] in controller?.handle($0) ?? false }
-    panel.clickHandler = { [weak controller] in controller?.closePicker(forClickAt: $0.locationInWindow) ?? false }
+    panel.keyHandler = { [weak self] in self?.controller.handle($0) ?? false }
+    panel.clickHandler = { [weak self] in self?.controller.closePicker(forClickAt: $0.locationInWindow) ?? false }
     model.onClose = { [weak self] in self?.close() }
+  }
+
+  private func show(_ controller: MainViewController, size: NSSize) {
+    panel.contentViewController = controller
+    panel.setContentSize(size)
+  }
+
+  /// 編集中の文字を引き継いで、窓の中身を作り直す。
+  private func rebuild() {
+    controller.closePicker()
+    model.readDraft()
+    let size = panel.contentLayoutSize
+    controller = MainViewController(model: model, palette: style.palette)
+    show(controller, size: size)
+    // 編集の欄は、配置が済むまで窓に入らない。
+    controller.view.layoutSubtreeIfNeeded()
+    model.onReload()
+    model.onEditingChange()
   }
 
   var isOpen: Bool { panel.isVisible }

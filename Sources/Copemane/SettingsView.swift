@@ -89,6 +89,14 @@ struct SettingsView: View {
         Toggle(L10n.text("settings.login"), isOn: Binding(get: { opensAtLogin }, set: setOpensAtLogin))
         if loginFailed { Text(L10n.text("settings.login.failed")).foregroundStyle(.red) }
       }
+      Section(L10n.text("settings.window")) {
+        Picker(L10n.text("settings.theme"), selection: $settings.style.theme) {
+          ForEach(WindowStyle.Theme.allCases, id: \.self) { Text(L10n.text("settings.theme.\($0.rawValue)")) }
+        }
+        Picker(L10n.text("settings.brightness"), selection: $settings.style.brightness) {
+          ForEach(WindowStyle.Brightness.allCases, id: \.self) { Text(L10n.text("settings.brightness.\($0.rawValue)")) }
+        }
+      }
       Section(L10n.text("settings.history")) {
         LimitField(title: L10n.text("settings.limit"), value: $settings.rules.limit)
         LimitField(title: L10n.text("settings.imageLimit"), value: $settings.imageMegabytes)

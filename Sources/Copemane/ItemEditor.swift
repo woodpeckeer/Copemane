@@ -15,7 +15,8 @@ final class ItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate {
 
   let nameField = FocusReportingField()
   let bodyView = FocusReportingTextView(usingTextLayoutManager: true)
-  private let scroll = FocusRingScrollView()
+  private let scroll: FocusRingScrollView
+  private let nameFrame: NSView
   private let thumbnailView = ThumbnailView()
   private var isImage = false
   /// 名前の欄の左端。編集前の行の名前とそろえる。
@@ -23,10 +24,12 @@ final class ItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate {
   private var height: CGFloat = 0
   private let bodyUndo = UndoManager()
 
-  init() {
-    super.init(frame: .zero)
+  init(palette: Palette?) {
+    scroll = FocusRingScrollView(palette: palette)
     nameField.placeholderString = L10n.text("item.name.placeholder")
     nameField.font = .systemFont(ofSize: 13, weight: .medium)
+    if let palette { nameFrame = FieldFrame(nameField, palette: palette, radius: 6) } else { nameFrame = nameField }
+    super.init(frame: .zero)
     nameField.delegate = self
     nameField.cell?.usesSingleLineMode = true
     nameField.cell?.isScrollable = true
@@ -50,12 +53,16 @@ final class ItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate {
       self?.scroll.isFocused = isFocused
       if isFocused { self?.onFocus(.body) }
     }
+    if let palette {
+      bodyView.textColor = palette.items.text
+      bodyView.backgroundColor = palette.fieldBackground
+    }
     scroll.documentView = bodyView
     scroll.hasVerticalScroller = true
     scroll.autohidesScrollers = true
     scroll.scrollerStyle = .overlay
 
-    addSubview(nameField)
+    addSubview(nameFrame)
     addSubview(scroll)
     addSubview(thumbnailView)
     thumbnailView.isHidden = true
@@ -92,7 +99,7 @@ final class ItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate {
   override func layout() {
     super.layout()
     let nameWidth = ItemCell.nameWidth(in: bounds.width)
-    nameField.frame = NSRect(x: leading - 4, y: isImage ? ((bounds.height - 24) / 2).rounded() : bounds.height - Self.margin - 24, width: nameWidth + 4, height: 24)
+    nameFrame.frame = NSRect(x: leading - 4, y: isImage ? ((bounds.height - 24) / 2).rounded() : bounds.height - Self.margin - 24, width: nameWidth + 4, height: 24)
     thumbnailView.frame = ItemCell.thumbnailFrame(x: leading + nameWidth + 10, in: bounds)
     let bodyX = bodyX(in: bounds.width)
     scroll.frame = NSRect(x: bodyX, y: Self.margin, width: bounds.width - bodyX - Self.margin, height: bounds.height - Self.margin * 2)
@@ -140,8 +147,12 @@ private final class FocusRingScrollView: NSScrollView {
     didSet { updateBorder() }
   }
 
-  override init(frame: NSRect) {
-    super.init(frame: frame)
+  private let focusedColor, borderColor: NSColor
+
+  init(palette: Palette?) {
+    focusedColor = palette?.focusRing ?? .keyboardFocusIndicatorColor
+    borderColor = palette?.fieldBorder ?? .separatorColor
+    super.init(frame: .zero)
     borderType = .noBorder
     wantsLayer = true
     layer?.cornerRadius = 6
@@ -155,9 +166,15 @@ private final class FocusRingScrollView: NSScrollView {
     updateBorder()
   }
 
+  override func updateLayer() {
+    super.updateLayer()
+    // 描画のたびに macOS が枠を消すため、付け直す。
+    updateBorder()
+  }
+
   private func updateBorder() {
     effectiveAppearance.performAsCurrentDrawingAppearance {
-      layer?.borderColor = (isFocused ? NSColor.keyboardFocusIndicatorColor : .separatorColor).cgColor
+      layer?.borderColor = (isFocused ? focusedColor : borderColor).cgColor
     }
     layer?.borderWidth = isFocused ? 3 : 1
   }

@@ -12,11 +12,13 @@ final class GroupListView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
 
   let table = FocusableTableView()
   private let model: MainModel
+  private let palette: Palette?
   private var isSyncing = false
   private(set) weak var editingField: NSTextField?
 
-  init(model: MainModel) {
+  init(model: MainModel, palette: Palette?) {
     self.model = model
+    self.palette = palette
     super.init(frame: .zero)
     documentView = table
     drawsBackground = false
@@ -27,6 +29,7 @@ final class GroupListView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
     table.headerView = nil
     table.rowHeight = 28
     table.style = .sourceList
+    if palette != nil { table.selectionHighlightStyle = .none }
     table.backgroundColor = .clear
     table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
     table.dataSource = self
@@ -83,7 +86,7 @@ final class GroupListView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
   func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat { entries[row] == .separator ? 12 : 28 }
 
   func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-    EmphasizedRowView(isStrong: model.focus == .groups)
+    EmphasizedRowView(isStrong: model.focus == .groups, colors: palette?.sidebar, isInset: true)
   }
 
   func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
@@ -94,14 +97,12 @@ final class GroupListView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
     let entry = entries[row]
     switch entry {
     case .separator:
-      let line = NSBox()
-      line.boxType = .separator
-      return line
+      guard let palette else { return separatorLine(nil) }
+      return SeparatorCell(palette)
     case .draft: return cell(title: "", icon: MainModel.defaultGroupIcon, isEditing: true)
     case .add:
       let cell = cell(title: L10n.text("group.add"), icon: "plus", isEditing: false)
-      cell.textField?.textColor = .secondaryLabelColor
-      addShortcut("⇧⌘N", to: cell)
+      cell.dim(shortcut: "⇧⌘N")
       return cell
     case .scope(let scope): return cell(title: model.name(of: scope), icon: icon(of: scope), isEditing: isEditing(entry))
     }
@@ -115,9 +116,7 @@ final class GroupListView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
     }
   }
 
-  private func cell(title: String, icon: String, isEditing: Bool) -> NSTableCellView {
-    let cell = NSTableCellView()
-    let image = NSImageView(image: NSImage(systemSymbolName: icon, accessibilityDescription: nil) ?? NSImage())
+  private func cell(title: String, icon: String, isEditing: Bool) -> GroupCell {
     let label = isEditing ? NSTextField(string: model.draftName) : NSTextField(labelWithString: title)
     label.lineBreakMode = .byTruncatingTail
     label.cell?.usesSingleLineMode = true
@@ -127,33 +126,7 @@ final class GroupListView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
       label.delegate = self
       editingField = label
     }
-    cell.imageView = image
-    cell.textField = label
-    for view in [image, label] {
-      view.translatesAutoresizingMaskIntoConstraints = false
-      cell.addSubview(view)
-    }
-    NSLayoutConstraint.activate([
-      image.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2),
-      image.widthAnchor.constraint(equalToConstant: 18),
-      image.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-      label.leadingAnchor.constraint(equalTo: image.trailingAnchor, constant: 6),
-      label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -2),
-      label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-    ])
-    return cell
-  }
-
-  private func addShortcut(_ shortcut: String, to cell: NSTableCellView) {
-    let label = NSTextField(labelWithString: shortcut)
-    label.font = .systemFont(ofSize: 11)
-    label.textColor = .secondaryLabelColor
-    label.translatesAutoresizingMaskIntoConstraints = false
-    cell.addSubview(label)
-    NSLayoutConstraint.activate([
-      label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -2),
-      label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-    ])
+    return GroupCell(label: label, icon: icon, palette: palette)
   }
 
   func readDraft() {
@@ -238,4 +211,104 @@ final class GroupListView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
     model.move(rowIDs: ids, to: target)
     return true
   }
+}
+
+/// アイコンと名前を並べた 1 行。
+private final class GroupCell: NSTableCellView, SelectionColoring {
+  private let label: NSTextField
+  private let image: NSImageView
+  private let colors: Palette.Rows?
+  private let dragBackground: NSColor?
+  private var isDimmed = false
+
+  init(label: NSTextField, icon: String, palette: Palette?) {
+    self.label = label
+    image = NSImageView(image: NSImage(systemSymbolName: icon, accessibilityDescription: nil) ?? NSImage())
+    colors = palette?.sidebar
+    dragBackground = palette?.sidebarBackground
+    super.init(frame: .zero)
+    var field: NSView = label
+    // textField につなぐと、文字の色が上書きされる。
+    if let palette {
+      if label.isEditable { field = FieldFrame(label, palette: palette, radius: 5) }
+    } else {
+      imageView = image
+      textField = label
+    }
+    for view in [image, field] {
+      view.translatesAutoresizingMaskIntoConstraints = false
+      addSubview(view)
+    }
+    NSLayoutConstraint.activate([
+      image.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
+      image.widthAnchor.constraint(equalToConstant: 18),
+      image.centerYAnchor.constraint(equalTo: centerYAnchor),
+      field.leadingAnchor.constraint(equalTo: image.trailingAnchor, constant: 6),
+      field.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
+      field.centerYAnchor.constraint(equalTo: centerYAnchor),
+    ])
+    show(.none)
+  }
+
+  @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+  /// 並べ替えの間、ポインタに付いて動く絵
+  override var draggingImageComponents: [NSDraggingImageComponent] {
+    guard let dragBackground else { return super.draggingImageComponents }
+    let background = NSDraggingImageComponent(key: .init("background"))
+    background.frame = bounds
+    background.contents = NSImage(size: bounds.size, flipped: false) {
+      dragBackground.setFill()
+      NSBezierPath(roundedRect: $0, xRadius: 8, yRadius: 8).fill()
+      return true
+    }
+    let parts: [(NSDraggingItem.ImageComponentKey, NSView)] = [(.icon, image), (.label, label)]
+    return [background] + parts.compactMap { key, view in
+      guard let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+      view.cacheDisplay(in: view.bounds, to: picture)
+      let component = NSDraggingImageComponent(key: key)
+      component.frame = convert(view.bounds, from: view)
+      component.contents = NSImage(size: view.bounds.size, flipped: false) { picture.draw(in: $0) }
+      return component
+    }
+  }
+
+  /// 名前を薄くし、右端にキーを出す。
+  func dim(shortcut: String) {
+    isDimmed = true
+    let key = NSTextField(labelWithString: shortcut)
+    key.font = .systemFont(ofSize: 11)
+    key.textColor = colors?.secondaryText ?? .secondaryLabelColor
+    key.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(key)
+    NSLayoutConstraint.activate([
+      key.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
+      key.centerYAnchor.constraint(equalTo: centerYAnchor),
+    ])
+    if colors == nil { label.textColor = .secondaryLabelColor }
+    show(.none)
+  }
+
+  func show(_ selection: RowSelection) {
+    guard let colors else { return }
+    if !label.isEditable { label.textColor = isDimmed ? colors.secondaryText : colors.text(selection) }
+    image.contentTintColor = isDimmed ? colors.secondaryText : colors.icon(selection)
+  }
+}
+
+/// 行の高さの中央に引く区切り線。
+private final class SeparatorCell: NSView {
+  init(_ palette: Palette) {
+    super.init(frame: .zero)
+    let line = ColorView(palette.sidebar.weakBackground, height: 1)
+    line.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(line)
+    NSLayoutConstraint.activate([
+      line.leadingAnchor.constraint(equalTo: leadingAnchor),
+      line.trailingAnchor.constraint(equalTo: trailingAnchor),
+      line.centerYAnchor.constraint(equalTo: centerYAnchor),
+    ])
+  }
+
+  @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 }

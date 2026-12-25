@@ -40,6 +40,10 @@ SIGN_IDENTITY=- scripts/build-app.sh && ditto build/Copemane.app /Applications/C
 | `⌘,` | 設定を開く |
 | `⌘Q` | Copemane を終了する（コピーの記録も止まる） |
 
+## 見た目
+
+設定で、窓の配色（シンプル、アイコンの色）と明るさ（Mac に合わせる、ライト、ダーク）を選べる。
+
 ## 画像
 
 - 文字と画像の両方を持つコピーは、文字として残す。Finder でコピーしたファイルは、画像として残さない

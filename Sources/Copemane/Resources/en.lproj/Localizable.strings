@@ -76,6 +76,14 @@
 "settings.shortcut" = "Open window";
 "settings.login" = "Open at login";
 "settings.login.failed" = "Could not change the login setting";
+"settings.window" = "Window";
+"settings.theme" = "Colors";
+"settings.theme.simple" = "Simple";
+"settings.theme.drawer" = "App Icon";
+"settings.brightness" = "Appearance";
+"settings.brightness.system" = "Match System";
+"settings.brightness.light" = "Light";
+"settings.brightness.dark" = "Dark";
 "settings.history" = "History";
 "settings.limit" = "Items to keep";
 "settings.universal" = "Record items copied on other devices";
