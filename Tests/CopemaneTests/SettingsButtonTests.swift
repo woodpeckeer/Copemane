@@ -210,6 +210,34 @@ import Testing
   }
 
   @Test(arguments: WindowStyle.Theme.allCases)
+  func keepsTheTextWhenSavingFails(theme: WindowStyle.Theme) throws {
+    let panel = panel(theme)
+    let controller = panel.controller
+    let button = try placedButton(panel)
+    var opened = 0
+    model.onOpenSettings = {
+      panel.close()
+      opened += 1
+    }
+    let id = model.rows[0].id
+    let editor = controller.items.editor
+    model.perform(.editBody)
+    editor.nameField.stringValue = "直した名前"
+    editor.bodyView.string = "直した中身"
+    try store.queue.write { try $0.execute(sql: "CREATE TRIGGER fail BEFORE UPDATE ON item BEGIN SELECT RAISE(ABORT, ''); END") }
+
+    button.performClick(nil)
+
+    #expect(opened == 1)
+    #expect(model.editing == .item(id, .body))
+    #expect(editor.nameField.stringValue == "直した名前")
+    #expect(editor.bodyView.string == "直した中身")
+    #expect(model.status?.isError == true)
+    #expect(controller.statusLabel.stringValue == L10n.text("status.saveFailed"))
+    #expect(try store.item(id)?.body == "中身")
+  }
+
+  @Test(arguments: WindowStyle.Theme.allCases)
   func firstClickOnlyClosesTheActionList(theme: WindowStyle.Theme) throws {
     let panel = panel(theme)
     let controller = panel.controller
@@ -524,6 +552,15 @@ import Testing
     return rect.minY >= visible.minY - 0.5 && rect.maxY <= visible.maxY + 0.5
   }
 
+  /// 一覧の下端が、下の段の区切り線より上
+  private func staysAboveTheFooter(_ picker: PickerView, _ panel: PanelController) throws -> Bool {
+    let view = panel.controller.view
+    try #require(!view.isFlipped)
+    // 左の一覧の下端と、区切り線の上端は同じ高さ
+    let line = try place(try sidebar(panel), in: view).minY
+    return try place(picker, in: view).minY >= line - 0.5
+  }
+
   @Test(arguments: WindowStyle.Theme.allCases, [true, false])
   func actionListShowsItsLastRowAtTheUsualSize(theme: WindowStyle.Theme, canRead: Bool) throws {
     let panel = panel(theme)
@@ -535,7 +572,7 @@ import Testing
     #expect(table.selectedRow == 0)
     #expect(showsWholeRow(table, 0))
     #expect(showsWholeRow(table, table.numberOfRows - 1))
-    #expect(try place(picker, in: panel.controller.view).minY >= 8)
+    #expect(try staysAboveTheFooter(picker, panel))
   }
 
   @Test(arguments: WindowStyle.Theme.allCases, [true, false])
@@ -545,7 +582,7 @@ import Testing
     openItemActions(canRead: canRead)
     let (picker, table) = try pickerParts(panel)
     #expect(!panel.controller.view.isFlipped)
-    #expect(try place(picker, in: panel.controller.view).minY >= 8)
+    #expect(try staysAboveTheFooter(picker, panel))
     try #require(table.numberOfRows > 0)
     let down = try #require(NSEvent.keyEvent(
       with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
@@ -565,7 +602,17 @@ import Testing
     #expect(table.numberOfRows == model.iconEntries(for: mail).count)
     let rect = try place(picker, in: panel.controller.view)
     #expect(rect.height <= 362)
-    #expect(rect.minY >= 8)
+    #expect(try staysAboveTheFooter(picker, panel))
+  }
+
+  @Test(arguments: WindowStyle.Theme.allCases, [2, 3])
+  func shortListKeepsItsHeightInTheSmallestWindow(theme: WindowStyle.Theme, count: Int) throws {
+    let panel = panel(theme)
+    try resize(panel, to: NSSize(width: 600, height: 360))
+    model.onShowPicker((1...count).map { PickerEntry(title: "項目\($0)") {} }, nil)
+    let (picker, table) = try pickerParts(panel)
+    #expect(table.numberOfRows == count)
+    #expect(isNear(try place(picker, in: panel.controller.view).height, picker.preferredHeight))
   }
 
   @Test func onlyTheActionListOffersSettings() {
