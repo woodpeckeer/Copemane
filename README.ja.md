@@ -10,17 +10,13 @@ macOS 27 以降で動く。
 
 ビルド済みのアプリは配布していない。ビルドには Xcode 27 以降が必要で、Command Line Tools だけではビルドできない。`xcode-select -p` の結果が Xcode の中のパスでなければ、先に `sudo xcode-select -s /Applications/Xcode.app` を実行する。
 
+動いている Copemane があれば、終了してから実行する。
+
 ```bash
-SIGN_IDENTITY=- scripts/build-app.sh
+SIGN_IDENTITY=- scripts/build-app.sh && ditto build/Copemane.app /Applications/Copemane.app
 ```
 
 `SIGN_IDENTITY=-` は、証明書を使わない署名。更新のたびに、クリップボードの読み取りの許可を求められることがある。「Apple Development」の証明書があれば、`SIGN_IDENTITY=-` を付けずに実行する。
-
-`build/Copemane.app` ができる。動いている Copemane を終了してから、`/Applications` の Copemane を置き換える。
-
-```bash
-ditto build/Copemane.app /Applications/Copemane.app
-```
 
 ## 使い方
 

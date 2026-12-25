@@ -18,11 +18,11 @@ Requires macOS 27 or later.
 
 There is no prebuilt app. You need Xcode 27 or later to build it; the Command Line Tools alone are not enough. If `xcode-select -p` does not print a path inside Xcode, run `sudo xcode-select -s /Applications/Xcode.app` first.
 
+If Copemane is running, quit it before you run this:
+
 ```bash
 SIGN_IDENTITY=- scripts/build-app.sh && ditto build/Copemane.app /Applications/Copemane.app
 ```
-
-Quit Copemane before replacing it with a new version.
 
 `SIGN_IDENTITY=-` signs the app without a certificate. macOS may ask again for permission to read the clipboard after each update. If you have an "Apple Development" certificate, leave out `SIGN_IDENTITY=-`.
 
