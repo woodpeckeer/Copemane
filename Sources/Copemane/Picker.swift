@@ -77,6 +77,11 @@ extension MainModel {
     focus == .groups ? groupActions() : itemActions()
   }
 
+  /// 使える操作の末尾に「設定…」を足した項目
+  func actionListEntries() -> [PickerEntry] {
+    actionEntries() + [action("menu.settings", "⌘,", .openSettings)]
+  }
+
   func iconEntries(for group: ItemGroup) -> [PickerEntry] {
     Self.icons.map { icon in
       PickerEntry(title: L10n.text("icon.\(icon)"), icon: icon, isCurrent: icon == group.icon) { [weak self] in self?.setIcon(icon, of: group) }

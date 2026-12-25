@@ -286,7 +286,7 @@ final class MainModel {
     case .switchEditField: switchEditField()
     case .newGroup: beginNewGroup()
     case .pickGroup: if !selectedRows.isEmpty { onShowPicker(groupEntries(), hasMultipleSelection ? L10n.text("picker.moveMany", selectedIDs.count) : nil) }
-    case .showActions: onShowPicker(actionEntries(), nil)
+    case .showActions: onShowPicker(actionListEntries(), nil)
     case .cycleSort: cycleSort()
     case .openSettings: onOpenSettings()
     case .removeLatestHistory: removeLatestHistory()

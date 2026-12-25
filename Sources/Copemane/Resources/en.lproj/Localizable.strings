@@ -79,7 +79,7 @@
 "settings.window" = "Window";
 "settings.theme" = "Colors";
 "settings.theme.simple" = "Simple";
-"settings.theme.drawer" = "App Icon";
+"settings.theme.drawer" = "Brown";
 "settings.brightness" = "Appearance";
 "settings.brightness.system" = "Match System";
 "settings.brightness.light" = "Light";
@@ -149,6 +149,7 @@
 "icon.bolt" = "Bolt";
 "status.tooLongToEdit" = "This value is too long to edit. Create a new item instead";
 "action.resume" = "Resume Recording";
+"action.openSettings" = "Change colors, history and more";
 "restore.before" = "Data before the last restore";
 "broken.missing" = "The data file is missing or empty. Your backups are still available.\n\n%@";
 "broken.startEmpty" = "Start with Empty Data";

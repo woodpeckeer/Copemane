@@ -94,6 +94,7 @@ final class PanelController: NSObject, NSWindowDelegate {
   func close() {
     guard model.finishEditing() else { return }
     controller.closePicker()
+    controller.settingsButton.isHovered = false
     panel.orderOut(nil)
   }
 

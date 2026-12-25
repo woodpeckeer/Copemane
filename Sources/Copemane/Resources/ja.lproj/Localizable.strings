@@ -79,7 +79,7 @@
 "settings.window" = "ウインドウ";
 "settings.theme" = "配色";
 "settings.theme.simple" = "シンプル";
-"settings.theme.drawer" = "アイコンの色";
+"settings.theme.drawer" = "ブラウン";
 "settings.brightness" = "明るさ";
 "settings.brightness.system" = "Mac に合わせる";
 "settings.brightness.light" = "ライト";
@@ -149,6 +149,7 @@
 "icon.bolt" = "稲妻";
 "status.tooLongToEdit" = "値が長すぎるため、編集できません。新しい項目として作り直してください";
 "action.resume" = "記録を再開";
+"action.openSettings" = "配色や履歴などの設定を開く";
 "restore.before" = "前回の復元前のデータ";
 "broken.missing" = "保存データのファイルがないか、空になっています。バックアップは残っています。\n\n%@";
 "broken.startEmpty" = "空のデータで開始";
