@@ -48,6 +48,10 @@ Press `⌥V` to open the window, type to filter, choose with `↑` `↓`, and pr
 | `⌘,` | Settings |
 | `⌘Q` | Quit (recording stops) |
 
+## Look
+
+In Settings, choose the window colors (Simple or App Icon) and the appearance (Match System, Light or Dark).
+
 ## Images
 
 - A copy that has both text and an image is kept as text. Files copied in Finder are not kept as images

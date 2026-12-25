@@ -519,7 +519,7 @@ import Testing
 
 /// 項目をドラッグしている間の情報の代わり
 @MainActor
-private final class DragInfo: NSObject, NSDraggingInfo {
+final class DragInfo: NSObject, NSDraggingInfo {
   let draggingPasteboard: NSPasteboard
   let draggingSource: Any?
   let draggingDestinationWindow: NSWindow? = nil
@@ -533,9 +533,12 @@ private final class DragInfo: NSObject, NSDraggingInfo {
   var numberOfValidItemsForDrop = 0
   let springLoadingHighlight = NSSpringLoadingHighlight.none
 
-  init(ids: [Int64], pasteboard: NSPasteboard, source: Any? = nil) {
+  /// nil の ids は書き込み無し
+  init(ids: [Int64]?, pasteboard: NSPasteboard, source: Any? = nil) {
     draggingPasteboard = pasteboard
     draggingSource = source
+    super.init()
+    guard let ids else { return }
     pasteboard.clearContents()
     pasteboard.writeObjects(ids.map { id in
       let item = NSPasteboardItem()

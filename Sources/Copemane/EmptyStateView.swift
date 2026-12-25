@@ -4,9 +4,12 @@ import AppKit
 @MainActor
 final class EmptyStateView: NSStackView {
   private let model: MainModel
+  private let textColor, secondaryColor: NSColor
 
-  init(model: MainModel) {
+  init(model: MainModel, palette: Palette?) {
     self.model = model
+    textColor = palette?.items.text ?? .labelColor
+    secondaryColor = palette?.items.secondaryText ?? .secondaryLabelColor
     super.init(frame: .zero)
     orientation = .vertical
     spacing = 10
@@ -29,15 +32,15 @@ final class EmptyStateView: NSStackView {
       addButtons([("history.openSettings", { [model] in model.onOpenPrivacySettings() })])
     case .paused: addText("history.paused")
     case .noResults(let query):
-      addLabel(L10n.text("empty.search", query), font: .systemFont(ofSize: 14, weight: .medium), color: .labelColor)
+      addLabel(L10n.text("empty.search", query), font: .systemFont(ofSize: 14, weight: .medium), color: textColor)
       if model.scope != .all { addButtons([("empty.searchAll", { [model] in model.select(scope: .all) })]) }
     case nil: break
     }
   }
 
   private func addText(_ title: String, detail: String? = nil) {
-    addLabel(L10n.text(title), font: .systemFont(ofSize: 14, weight: .medium), color: .labelColor)
-    if let detail { addLabel(L10n.text(detail), font: .systemFont(ofSize: 12), color: .secondaryLabelColor) }
+    addLabel(L10n.text(title), font: .systemFont(ofSize: 14, weight: .medium), color: textColor)
+    if let detail { addLabel(L10n.text(detail), font: .systemFont(ofSize: 12), color: secondaryColor) }
   }
 
   private func addLabel(_ text: String, font: NSFont, color: NSColor) {

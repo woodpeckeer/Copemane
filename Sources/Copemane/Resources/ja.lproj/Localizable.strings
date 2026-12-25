@@ -76,6 +76,14 @@
 "settings.shortcut" = "ウインドウを開くショートカット";
 "settings.login" = "ログイン時に開く";
 "settings.login.failed" = "ログイン時に開く設定を変更できませんでした";
+"settings.window" = "ウインドウ";
+"settings.theme" = "配色";
+"settings.theme.simple" = "シンプル";
+"settings.theme.drawer" = "アイコンの色";
+"settings.brightness" = "明るさ";
+"settings.brightness.system" = "Mac に合わせる";
+"settings.brightness.light" = "ライト";
+"settings.brightness.dark" = "ダーク";
 "settings.history" = "履歴";
 "settings.limit" = "履歴の保存件数";
 "settings.universal" = "iPhone などでコピーした内容も記録する";

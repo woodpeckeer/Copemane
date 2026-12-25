@@ -2,13 +2,14 @@ import Foundation
 import CopemaneCore
 import Observation
 
-/// 記録の設定。変えた時点で保存する。
+/// 記録と窓の見た目の設定。変えた時点で保存する。
 @MainActor
 @Observable
 final class AppSettings {
   private enum Key {
     static let limit = "historyLimit", imageMegabytes = "historyImageMegabytes", ignoredApps = "ignoredApps"
     static let universalClipboard = "recordsUniversalClipboard", paused = "isPaused"
+    static let theme = "windowTheme", brightness = "windowBrightness"
   }
 
   private static let megabyte = 1_000_000
@@ -16,6 +17,7 @@ final class AppSettings {
   private static let imageMegabytesRange = ImageContent.maxByteCount / megabyte...1_000_000
 
   @ObservationIgnored var onChange: () -> Void = {}
+  @ObservationIgnored var onStyleChange: (WindowStyle) -> Void = { _ in }
   @ObservationIgnored private let defaults: UserDefaults
   @ObservationIgnored private let recorder: HistoryRecorder
 
@@ -34,6 +36,15 @@ final class AppSettings {
     }
   }
 
+  var style: WindowStyle {
+    didSet {
+      guard style != oldValue else { return }
+      defaults.set(style.theme.rawValue, forKey: Key.theme)
+      defaults.set(style.brightness.rawValue, forKey: Key.brightness)
+      onStyleChange(style)
+    }
+  }
+
   var imageMegabytes: Int {
     get { rules.imageBytes / Self.megabyte }
     set { rules.imageBytes = Self.imageBytes(megabytes: newValue) }
@@ -49,6 +60,10 @@ final class AppSettings {
       ignoredApps: Set(defaults.stringArray(forKey: Key.ignoredApps) ?? []),
       recordsUniversalClipboard: defaults.object(forKey: Key.universalClipboard) as? Bool ?? initial.recordsUniversalClipboard,
       isPaused: defaults.bool(forKey: Key.paused)
+    )
+    style = WindowStyle(
+      theme: (defaults.object(forKey: Key.theme) as? String).flatMap(WindowStyle.Theme.init) ?? .simple,
+      brightness: (defaults.object(forKey: Key.brightness) as? String).flatMap(WindowStyle.Brightness.init) ?? .system
     )
   }
 

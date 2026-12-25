@@ -21,15 +21,18 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
   let statusLabel = NSTextField(labelWithString: "")
   private let noticeIcon = NSImageView()
   private let noticeLabel = NSTextField(labelWithString: "")
-  private let picker = PickerView()
+  private let palette: Palette?
+  private let picker: PickerView
   private let pickerShadow = NSView()
   private lazy var pickerHeight = pickerShadow.heightAnchor.constraint(equalToConstant: 0)
 
-  init(model: MainModel) {
+  init(model: MainModel, palette: Palette?) {
     self.model = model
-    items = ItemTableView(model: model)
-    groupList = GroupListView(model: model)
-    emptyView = EmptyStateView(model: model)
+    self.palette = palette
+    items = ItemTableView(model: model, palette: palette)
+    groupList = GroupListView(model: model, palette: palette)
+    emptyView = EmptyStateView(model: model, palette: palette)
+    picker = PickerView(palette: palette)
     super.init(nibName: nil, bundle: nil)
   }
 
@@ -38,8 +41,7 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
   // MARK: - 組み立て
 
   override func loadView() {
-    let root = NSVisualEffectView()
-    root.material = .windowBackground
+    let root = background(.windowBackground, palette?.windowBackground)
     root.setFrameSize(PanelController.defaultSize)
     view = root
 
@@ -51,18 +53,18 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
     sortButton.action = #selector(chooseSort)
     sortButton.toolTip = L10n.text("action.cycleSort") + " ⇧⌘S"
     sortButton.setContentHuggingPriority(.required, for: .horizontal)
-    let header = NSStackView(views: [searchField, sortButton])
+    let header = NSStackView(views: [palette.map { FieldFrame(searchField, palette: $0) } ?? searchField, sortButton])
 
-    let sidebar = NSVisualEffectView()
-    sidebar.material = .sidebar
+    let sidebar = background(.sidebar, palette?.sidebarBackground)
     pin(groupList, to: sidebar)
 
     statusLabel.font = .systemFont(ofSize: 11)
     statusLabel.lineBreakMode = .byTruncatingTail
     statusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     noticeIcon.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil)
-    noticeIcon.contentTintColor = .systemOrange
+    noticeIcon.contentTintColor = palette?.warning ?? .systemOrange
     noticeLabel.font = .systemFont(ofSize: 11)
+    if let palette { noticeLabel.textColor = palette.items.text }
     noticeLabel.lineBreakMode = .byTruncatingTail
     noticeLabel.setContentCompressionResistancePriority(.defaultLow - 1, for: .horizontal)
     let addButton = ActionButton(title: L10n.text("item.add")) { [weak model] in model?.perform(.newItem) }
@@ -70,14 +72,13 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
     addButton.imagePosition = .imageLeading
     addButton.controlSize = .small
     let addTitle = NSMutableAttributedString(string: addButton.title)
-    addTitle.append(NSAttributedString(string: " ⌘N", attributes: [.foregroundColor: NSColor.secondaryLabelColor]))
+    addTitle.append(NSAttributedString(string: " ⌘N", attributes: [.foregroundColor: secondaryText]))
     addButton.attributedTitle = addTitle
     addButton.setAccessibilityLabel(L10n.text("action.newItem"))
     addButton.toolTip = L10n.text("action.newItem")
     let footer = NSStackView(views: [statusIcon, statusLabel, NSView(), noticeIcon, noticeLabel, addButton])
 
-    let lines = [NSBox(), NSBox()]
-    lines.forEach { $0.boxType = .separator }
+    let lines = [separatorLine(palette), separatorLine(palette)]
     for part in [header, lines[0], sidebar, items, lines[1], footer, emptyView, pickerShadow] {
       part.translatesAutoresizingMaskIntoConstraints = false
       root.addSubview(part)
@@ -117,6 +118,16 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
       pickerHeight,
     ])
     connect()
+  }
+
+  private var secondaryText: NSColor { palette?.items.secondaryText ?? .secondaryLabelColor }
+  private var errorColor: NSColor { palette?.error ?? .systemRed }
+
+  private func background(_ material: NSVisualEffectView.Material, _ color: NSColor?) -> NSView {
+    if let color { return ColorView(color) }
+    let view = NSVisualEffectView()
+    view.material = material
+    return view
   }
 
   private func pin(_ child: NSView, to parent: NSView) {
@@ -185,15 +196,15 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
   private func refreshFooter() {
     let status = model.status
     let isError = status?.isError == true
-    statusLabel.textColor = isError ? .systemRed : .secondaryLabelColor
+    statusLabel.textColor = isError ? errorColor : secondaryText
     if let status {
       statusLabel.stringValue = status.text
     } else {
-      statusLabel.attributedStringValue = Self.styled(hint)
+      statusLabel.attributedStringValue = styled(hint)
     }
     statusIcon.isHidden = !isError
     statusIcon.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil)
-    statusIcon.contentTintColor = .systemRed
+    statusIcon.contentTintColor = errorColor
 
     // 一覧が空のときは、同じ文が中央に出ている。
     let notice = model.rows.isEmpty && model.query.isEmpty ? nil : model.recordingNotice
@@ -204,14 +215,14 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
   }
 
   /// 「キー 説明」の組を全角の空白で並べた文の、キーだけを濃くする。
-  private static func styled(_ hint: String) -> NSAttributedString {
+  private func styled(_ hint: String) -> NSAttributedString {
     let result = NSMutableAttributedString()
     for part in hint.split(separator: "　") {
       let words = part.split(separator: " ", maxSplits: 1).map(String.init)
       if result.length > 0 { result.append(NSAttributedString(string: "　")) }
-      result.append(NSAttributedString(string: words[0], attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: NSColor.labelColor]))
+      result.append(NSAttributedString(string: words[0], attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: palette?.items.text ?? .labelColor]))
       if words.count > 1 {
-        result.append(NSAttributedString(string: " " + words[1], attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor]))
+        result.append(NSAttributedString(string: " " + words[1], attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: secondaryText]))
       }
     }
     return result

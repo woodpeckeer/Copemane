@@ -22,26 +22,33 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
   }
 
   let table = FocusableTableView()
-  let editor = ItemEditor()
+  let editor: ItemEditor
   private let model: MainModel
+  private let palette: Palette?
   private var isSyncing = false
   private var lines: [Line] = []
   private var lineOfItem: [Int64: Int] = [:]
   private let thumbnails = NSCache<NSNumber, NSImage>()
 
-  init(model: MainModel) {
+  init(model: MainModel, palette: Palette?) {
     self.model = model
+    self.palette = palette
+    editor = ItemEditor(palette: palette)
     super.init(frame: .zero)
     documentView = table
     hasVerticalScroller = true
     autohidesScrollers = true
     drawsBackground = true
-    backgroundColor = .controlBackgroundColor
+    backgroundColor = palette?.contentBackground ?? .controlBackgroundColor
 
     table.addTableColumn(NSTableColumn(identifier: .init("item")))
     table.headerView = nil
     table.rowHeight = Self.rowHeight
     table.style = .plain
+    if let palette {
+      table.backgroundColor = palette.contentBackground
+      table.selectionHighlightStyle = .none
+    }
     table.intercellSpacing = .zero
     table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
     table.allowsEmptySelection = true
@@ -213,17 +220,17 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
   func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
     if row == editingRow { return NSTableRowView() }
     if case .header = lines[row] { return NSTableRowView() }
-    let view = EmphasizedRowView(isStrong: model.focus != .groups && !isCovered)
+    let view = EmphasizedRowView(isStrong: model.focus != .groups && !isCovered, colors: palette?.items, cursorColor: palette?.cursorFrame)
     view.hasCursor = (model.hasMultipleSelection || model.cursorID != model.selectedID) && row == tableRow(for: model.cursorID)
     return view
   }
 
   func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
     if row == editingRow { return editor }
-    if case .header(let id) = lines[row] { return SectionHeader(title: model.name(of: .group(id)), icon: model.groups.first { $0.id == id }?.icon ?? "tray", hasLine: row > 0) }
+    if case .header(let id) = lines[row] { return SectionHeader(title: model.name(of: .group(id)), icon: model.groups.first { $0.id == id }?.icon ?? "tray", hasLine: row > 0, palette: palette) }
     guard let item = itemRow(at: row) else { return nil }
     let identifier = NSUserInterfaceItemIdentifier("cell")
-    let cell = tableView.makeView(withIdentifier: identifier, owner: nil) as? ItemCell ?? ItemCell()
+    let cell = tableView.makeView(withIdentifier: identifier, owner: nil) as? ItemCell ?? ItemCell(colors: palette?.items)
     cell.identifier = identifier
     cell.show(item, thumbnail: thumbnail(of: item), spokenLabel: model.spokenLabel(for: item))
     cell.leading = ItemCell.leading(hasHeaders: hasHeaders)
@@ -322,17 +329,16 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
 
 /// 「すべて」の中の、グループの見出し。
 private final class SectionHeader: NSTableCellView {
-  init(title: String, icon: String, hasLine: Bool) {
+  init(title: String, icon: String, hasLine: Bool, palette: Palette?) {
     super.init(frame: .zero)
     let image = NSImageView(image: NSImage(systemSymbolName: icon, accessibilityDescription: nil) ?? NSImage())
     image.symbolConfiguration = .init(pointSize: 11, weight: .medium)
-    image.contentTintColor = .heading
+    image.contentTintColor = palette?.heading ?? .heading
     let label = NSTextField(labelWithString: title)
     label.font = .systemFont(ofSize: 11, weight: .semibold)
-    label.textColor = .heading
+    label.textColor = palette?.heading ?? .heading
     label.lineBreakMode = .byTruncatingTail
-    let line = NSBox()
-    line.boxType = .separator
+    let line = separatorLine(palette)
     line.isHidden = !hasLine
     for view in [image, label, line] {
       view.translatesAutoresizingMaskIntoConstraints = false
@@ -359,7 +365,7 @@ private final class SectionHeader: NSTableCellView {
 
 /// 名前、中身、行数、載せるボタンを並べた 1 行。
 @MainActor
-final class ItemCell: NSTableCellView {
+final class ItemCell: NSTableCellView, SelectionColoring {
   static let leading: CGFloat = 34
   static let imageHeight: CGFloat = 48
 
@@ -387,8 +393,10 @@ final class ItemCell: NSTableCellView {
   private let thumbnailView = ThumbnailView()
   var thumbnail: NSImage? { thumbnailView.image }
   private let useButton = NSButton()
+  private let colors: Palette.Rows?
 
-  init() {
+  init(colors: Palette.Rows?) {
+    self.colors = colors
     super.init(frame: .zero)
     numberLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
     nameLabel.font = .systemFont(ofSize: 13, weight: .medium)
@@ -407,6 +415,7 @@ final class ItemCell: NSTableCellView {
     useButton.action = #selector(use)
     for view in [numberLabel, nameLabel, thumbnailView, bodyLabel, linesLabel, useButton] { addSubview(view) }
     updateColors()
+    show(.none)
   }
 
   @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -440,7 +449,16 @@ final class ItemCell: NSTableCellView {
     didSet { updateColors() }
   }
 
+  func show(_ selection: RowSelection) {
+    guard let colors else { return }
+    nameLabel.textColor = colors.text(selection)
+    for label in [numberLabel, bodyLabel, linesLabel] { label.textColor = colors.secondaryText(selection) }
+    useButton.contentTintColor = colors.secondaryText(selection)
+    thumbnailView.isEmphasized = selection == .strong
+  }
+
   private func updateColors() {
+    guard colors == nil else { return }
     let color: NSColor = backgroundStyle == .emphasized ? .alternateSelectedControlTextColor.withAlphaComponent(0.85) : .secondaryLabelColor
     for label in [numberLabel, bodyLabel, linesLabel] { label.textColor = color }
     thumbnailView.isEmphasized = backgroundStyle == .emphasized
