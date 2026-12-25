@@ -8,10 +8,10 @@ struct WindowStyle: Equatable {
   var theme = Theme.simple
   var brightness = Brightness.system
 
-  /// nil なら macOS の標準の色を使う。
+  /// nil は macOS の標準の色
   var palette: Palette? { theme == .drawer ? .drawer : nil }
 
-  /// nil なら Mac の設定に合わせる。
+  /// nil は Mac の設定
   var appearance: NSAppearance? {
     switch brightness {
     case .system: nil

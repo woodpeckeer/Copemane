@@ -273,7 +273,7 @@ private final class GroupCell: NSTableCellView, SelectionColoring {
     }
   }
 
-  /// 名前を薄くし、右端にキーを出す。
+  /// 薄い名前と右端のキー
   func dim(shortcut: String) {
     isDimmed = true
     let key = NSTextField(labelWithString: shortcut)

@@ -1,8 +1,8 @@
 import AppKit
 
-/// 窓の役割ごとの色。明暗の両方の値を持つ。
+/// 窓の役割ごとの色
 struct Palette {
-  /// 一覧 1 つ分の色。strong は操作中の一覧の選択。
+  /// 一覧 1 つ分の色
   struct Rows {
     let text, secondaryText, icon: NSColor
     let strongBackground, strongText, strongSecondaryText: NSColor

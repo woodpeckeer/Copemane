@@ -18,7 +18,7 @@ final class EmphasizedRowView: NSTableRowView {
   private let cursorColor: NSColor
   private let isInset: Bool
 
-  /// colors が nil なら、選択は標準の色。
+  /// nil の colors は標準の色
   init(isStrong: Bool, colors: Palette.Rows? = nil, cursorColor: NSColor? = nil, isInset: Bool = false) {
     self.isStrong = isStrong
     self.colors = colors

@@ -8,7 +8,7 @@ final class FieldFrame: NSView {
   private let height: CGFloat
   private var focusObservation: NSKeyValueObservation?
 
-  /// radius が nil なら、左右の端を半円にする。
+  /// nil の radius は半円の端
   init(_ field: NSTextField, palette: Palette, radius: CGFloat? = nil) {
     self.field = field
     self.palette = palette
@@ -28,7 +28,7 @@ final class FieldFrame: NSView {
       search.searchButtonCell?.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)?
         .withSymbolConfiguration(.init(paletteColors: [palette.items.secondaryText]))
     }
-    // false だと、入力中の文字が虫眼鏡に重なる。
+    // 虫眼鏡との重なり防止
     field.isBordered = true
     field.drawsBackground = false
     field.focusRingType = .none

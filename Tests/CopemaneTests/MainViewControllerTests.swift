@@ -533,7 +533,7 @@ final class DragInfo: NSObject, NSDraggingInfo {
   var numberOfValidItemsForDrop = 0
   let springLoadingHighlight = NSSpringLoadingHighlight.none
 
-  /// ids が nil なら、pasteboard は変えない。
+  /// nil の ids は書き込み無し
   init(ids: [Int64]?, pasteboard: NSPasteboard, source: Any? = nil) {
     draggingPasteboard = pasteboard
     draggingSource = source
