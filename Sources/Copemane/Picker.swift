@@ -77,7 +77,7 @@ extension MainModel {
     focus == .groups ? groupActions() : itemActions()
   }
 
-  /// 使える操作の末尾に「設定…」を足した項目
+  /// 使える操作と「設定…」
   func actionListEntries() -> [PickerEntry] {
     actionEntries() + [action("menu.settings", "⌘,", .openSettings)]
   }

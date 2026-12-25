@@ -46,7 +46,7 @@ final class SettingsButton: NSButton {
       shortcut.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -7),
       shortcut.centerYAnchor.constraint(equalTo: centerYAnchor),
     ])
-    // ほかのアプリが前面でも、ポインタの出入りを検出
+    // ほかのアプリが前面のときのポインタ検出
     addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
     refresh()
   }
