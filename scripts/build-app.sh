@@ -12,7 +12,11 @@ app=build/Copemane.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Resources/Info.plist "$app/Contents/"
-cp Resources/AppIcon.icns LICENSE THIRD_PARTY_LICENSES.txt "$app/Contents/Resources/"
+cp LICENSE THIRD_PARTY_LICENSES.txt "$app/Contents/Resources/"
+# actool は、相対パスを別の場所から探すことがある。
+xcrun actool "$PWD/Resources/AppIcon.icon" --compile "$PWD/$app/Contents/Resources" --app-icon AppIcon \
+  --platform macosx --minimum-deployment-target 27.0 --output-partial-info-plist "$PWD/.build-app/icon.plist" \
+  --errors --warnings --output-format human-readable-text
 cp "$bin/Copemane" "$app/Contents/MacOS/"
 cp -R "$bin"/*.bundle "$app/Contents/Resources/"
 

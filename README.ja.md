@@ -79,12 +79,7 @@ open -n build/Copemane.app --args -dataFolder "$(mktemp -d)"
 
 試している間にコピーした文字と画像も、試験用の場所に記録する。
 
-アイコンの絵は `scripts/make-icon.swift` で描く。直したら、次の 2 行で `Resources/AppIcon.icns` に書き出す。
-
-```bash
-swift scripts/make-icon.swift /tmp/AppIcon.iconset
-iconutil -c icns /tmp/AppIcon.iconset -o Resources/AppIcon.icns
-```
+アプリのアイコンは `Resources/AppIcon.icon` で、Xcode に付属する Icon Composer で開いて直せる。`scripts/build-app.sh` がアプリに組み込む。メニューバーのアイコンは `Sources/Copemane/Resources/MenuBarIcon.svg`。
 
 ## ライセンス
 

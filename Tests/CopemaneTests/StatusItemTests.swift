@@ -19,8 +19,8 @@ struct StatusItemTests {
     #expect(recording.1 != paused.1)
   }
 
-  @Test("アイコンは、取っ手を抜いた引き出しと札を描く", arguments: [1, 2])
-  func drawsDrawerWithCard(scale: Int) throws {
+  @Test("アイコンは、取っ手を抜いた引き出しと、上に出た引用符を描く", arguments: [1, 2])
+  func drawsDrawerWithQuotationMarks(scale: Int) throws {
     let button = NSStatusBarButton()
     button.show(isPaused: false)
     let image = try #require(button.image)
@@ -42,12 +42,11 @@ struct StatusItemTests {
 
     #expect(image.size == NSSize(width: 18, height: 18))
     #expect(image.isTemplate)
-    #expect(opacity(9, 4) == 1, "前板")
-    #expect(opacity(9, 6) == 0, "取っ手")
-    #expect(opacity(9, 10) == 0, "前板と札の隙間")
-    #expect(opacity(5, 11) == 1, "札")
-    #expect(opacity(10, 13) == 1, "札のつまみ")
-    #expect(opacity(5, 13) == 0, "つまみの左")
+    #expect(opacity(9, 3) == 1, "前板")
+    #expect(opacity(9, 5) == 0, "取っ手")
+    #expect(opacity(6, 10) == 1, "左の引用符")
+    #expect(opacity(12, 10) == 1, "右の引用符")
+    #expect(opacity(9, 10) == 0, "引用符の間")
   }
 
   @Test("一時停止すると薄い表示と説明文に変わり、再開すると戻る")
