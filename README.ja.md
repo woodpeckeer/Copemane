@@ -8,7 +8,7 @@ macOS 27 以降で動く。
 
 ## 導入と更新
 
-ビルド済みのアプリは配布していない。Xcode でビルドする。
+ビルド済みのアプリは配布していない。ビルドには Xcode 27 以降が必要で、Command Line Tools だけではビルドできない。`xcode-select -p` の結果が Xcode の中のパスでなければ、先に `sudo xcode-select -s /Applications/Xcode.app` を実行する。
 
 ```bash
 SIGN_IDENTITY=- scripts/build-app.sh

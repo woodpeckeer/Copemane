@@ -16,11 +16,10 @@ Requires macOS 27 or later.
 
 ## Install
 
-There is no prebuilt app. Build it with Xcode:
+There is no prebuilt app. You need Xcode 27 or later to build it; the Command Line Tools alone are not enough. If `xcode-select -p` does not print a path inside Xcode, run `sudo xcode-select -s /Applications/Xcode.app` first.
 
 ```bash
-SIGN_IDENTITY=- scripts/build-app.sh
-ditto build/Copemane.app /Applications/Copemane.app
+SIGN_IDENTITY=- scripts/build-app.sh && ditto build/Copemane.app /Applications/Copemane.app
 ```
 
 Quit Copemane before replacing it with a new version.
