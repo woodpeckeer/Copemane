@@ -1,4 +1,4 @@
-Hikidashi includes the following libraries.
+Copemane includes the following libraries.
 
 == GRDB.swift 7.12.1 (https://github.com/groue/GRDB.swift)
 

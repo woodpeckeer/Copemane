@@ -1,8 +1,8 @@
-# Hikidashi
+# Copemane
 
 [English](README.md)
 
-名前と値を登録し、グループに分けて呼び出せる、macOS 用のクリップボードアプリ。コピーした文字と画像の履歴も残す。通信はしない。
+Copemane（コペマネ）は「コピペマネージャー」の略。名前と値を登録し、グループに分けて呼び出せる、macOS 用のクリップボードアプリ。コピーした文字と画像の履歴も残す。通信はしない。
 
 macOS 27 以降で動く。
 
@@ -16,10 +16,10 @@ SIGN_IDENTITY=- scripts/build-app.sh
 
 `SIGN_IDENTITY=-` は、証明書を使わない署名。更新のたびに、クリップボードの読み取りの許可を求められることがある。「Apple Development」の証明書があれば、`SIGN_IDENTITY=-` を付けずに実行する。
 
-`build/Hikidashi.app` ができる。動いている Hikidashi を終了してから、`/Applications` の Hikidashi を置き換える。
+`build/Copemane.app` ができる。動いている Copemane を終了してから、`/Applications` の Copemane を置き換える。
 
 ```bash
-ditto build/Hikidashi.app /Applications/Hikidashi.app
+ditto build/Copemane.app /Applications/Copemane.app
 ```
 
 ## 使い方
@@ -42,7 +42,7 @@ ditto build/Hikidashi.app /Applications/Hikidashi.app
 | `⌥⌘⌫` | 最新の履歴を 1 件削除する |
 | `⌘K` | 使用できる操作の一覧を表示する |
 | `⌘,` | 設定を開く |
-| `⌘Q` | Hikidashi を終了する（コピーの記録も止まる） |
+| `⌘Q` | Copemane を終了する（コピーの記録も止まる） |
 
 ## 画像
 
@@ -56,12 +56,12 @@ ditto build/Hikidashi.app /Applications/Hikidashi.app
 
 | 場所 | 内容 |
 |---|---|
-| `~/Library/Application Support/Hikidashi/hikidashi.sqlite` | 登録した項目と履歴。暗号化はしていない |
-| `~/Library/Application Support/Hikidashi/Backups/` | 登録した項目、グループ、並び順の設定のバックアップ。1 日 1 つ、7 つまで。登録した画像は `images` フォルダに 1 つずつ |
+| `~/Library/Application Support/Copemane/copemane.sqlite` | 登録した項目と履歴。暗号化はしていない |
+| `~/Library/Application Support/Copemane/Backups/` | 登録した項目、グループ、並び順の設定のバックアップ。1 日 1 つ、7 つまで。登録した画像は `images` フォルダに 1 つずつ |
 
 設定画面の「バックアップから復元」で復元できる。復元前のデータも、同じ一覧から復元できる。登録した項目を削除しても、削除する前のバックアップには残る。すぐに削除したいときは `Backups` の中のファイルも削除する。
 
-保存データを開けずにバックアップから復元したときは、元のファイルを `hikidashi.sqlite.broken-<時刻>` という名前で同じフォルダに残す。履歴も含むため、不要になったら削除する。
+保存データを開けずにバックアップから復元したときは、元のファイルを `copemane.sqlite.broken-<時刻>` という名前で同じフォルダに残す。履歴も含むため、不要になったら削除する。
 
 パスワード管理アプリが「残さない」印を付けた内容は記録しない。印を付けないアプリは、設定の「記録しないアプリ」に追加する。
 
@@ -74,7 +74,7 @@ swift test
 普段のデータを使わずに試すときは、保存場所を変えて起動する。
 
 ```bash
-open -n build/Hikidashi.app --args -dataFolder "$(mktemp -d)"
+open -n build/Copemane.app --args -dataFolder "$(mktemp -d)"
 ```
 
 試している間にコピーした文字と画像も、試験用の場所に記録する。

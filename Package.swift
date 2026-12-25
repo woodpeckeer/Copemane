@@ -2,7 +2,7 @@
 import PackageDescription
 
 let package = Package(
-  name: "Hikidashi",
+  name: "Copemane",
   defaultLocalization: "en",
   platforms: [.macOS("27.0")],
   dependencies: [
@@ -10,13 +10,13 @@ let package = Package(
     .package(url: "https://github.com/sindresorhus/KeyboardShortcuts", exact: "3.1.0"),
   ],
   targets: [
-    .target(name: "HikidashiCore", dependencies: [.product(name: "GRDB", package: "GRDB.swift")]),
+    .target(name: "CopemaneCore", dependencies: [.product(name: "GRDB", package: "GRDB.swift")]),
     .executableTarget(
-      name: "Hikidashi",
-      dependencies: ["HikidashiCore", "KeyboardShortcuts"],
+      name: "Copemane",
+      dependencies: ["CopemaneCore", "KeyboardShortcuts"],
       resources: [.process("Resources")]
     ),
-    .testTarget(name: "HikidashiCoreTests", dependencies: ["HikidashiCore", .product(name: "GRDB", package: "GRDB.swift")]),
-    .testTarget(name: "HikidashiTests", dependencies: ["Hikidashi", "HikidashiCore"]),
+    .testTarget(name: "CopemaneCoreTests", dependencies: ["CopemaneCore", .product(name: "GRDB", package: "GRDB.swift")]),
+    .testTarget(name: "CopemaneTests", dependencies: ["Copemane", "CopemaneCore"]),
   ]
 )

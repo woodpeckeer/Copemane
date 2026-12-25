@@ -1,8 +1,8 @@
-# Hikidashi
+# Copemane
 
 [日本語](README.ja.md)
 
-A clipboard app for macOS that keeps the text you reuse as name and value pairs, sorted into groups. It also keeps a history of the text and images you copy. It never connects to the network.
+Copemane (ko-peh-mah-neh) is short for *copy-paste manager* in Japanese. It is a clipboard app for macOS that keeps the text you reuse as name and value pairs, sorted into groups. It also keeps a history of the text and images you copy. It never connects to the network.
 
 - **Named items:** save an address, a command, or a reply under a name, and find it by typing the name
 - **Groups:** sort items into groups, move several at once, and undo with `⌘Z`
@@ -20,10 +20,10 @@ There is no prebuilt app. Build it with Xcode:
 
 ```bash
 SIGN_IDENTITY=- scripts/build-app.sh
-ditto build/Hikidashi.app /Applications/Hikidashi.app
+ditto build/Copemane.app /Applications/Copemane.app
 ```
 
-Quit Hikidashi before replacing it with a new version.
+Quit Copemane before replacing it with a new version.
 
 `SIGN_IDENTITY=-` signs the app without a certificate. macOS may ask again for permission to read the clipboard after each update. If you have an "Apple Development" certificate, leave out `SIGN_IDENTITY=-`.
 
@@ -57,10 +57,10 @@ Press `⌥V` to open the window, type to filter, choose with `↑` `↓`, and pr
 
 ## Privacy and data
 
-- Data stays in `~/Library/Application Support/Hikidashi/`. **It is not encrypted**
+- Data stays in `~/Library/Application Support/Copemane/`. **It is not encrypted**
 - Content that password managers mark as concealed is not recorded. Add apps that do not mark it to "Apps not recorded" in Settings
 - `Backups/` keeps up to seven backups of your saved items, made at most once a day. An item you delete stays in older backups until they are replaced
-- If the data cannot be opened and a backup is restored, the original file stays in the same folder as `hikidashi.sqlite.broken-<time>`. It contains your history, so delete it when you no longer need it
+- If the data cannot be opened and a backup is restored, the original file stays in the same folder as `copemane.sqlite.broken-<time>`. It contains your history, so delete it when you no longer need it
 
 ## Development
 
@@ -71,7 +71,7 @@ swift test
 To try a build without touching your data, use another data folder:
 
 ```bash
-open -n build/Hikidashi.app --args -dataFolder "$(mktemp -d)"
+open -n build/Copemane.app --args -dataFolder "$(mktemp -d)"
 ```
 
 ## License
