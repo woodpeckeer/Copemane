@@ -4,6 +4,11 @@
 
 Copemane (ko-peh-mah-neh) is short for *copy-paste manager* in Japanese. It is a clipboard app for macOS that keeps the text you reuse as name and value pairs, sorted into groups. It also keeps a history of the text and images you copy. It never connects to the network.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-en-dark.png">
+  <img alt="The Copemane window: groups on the left, saved names and values on the right" src="docs/images/window-en-light.png" width="720">
+</picture>
+
 - **Named items:** save an address, a command, or a reply under a name, and find it by typing the name
 - **Groups:** sort items into groups, move several at once, and undo with `⌘Z`
 - **Keyboard first:** open, search, copy, edit, and organize without the mouse
@@ -30,6 +35,8 @@ SIGN_IDENTITY=- scripts/build-app.sh && ditto build/Copemane.app /Applications/C
 
 Press `⌥V` to open the window, type to filter, choose with `↑` `↓`, and press `Return` to copy. Then paste with `⌘V` in your app.
 
+<img alt="Opening the window, filtering by typing, copying an item, and switching groups" src="docs/images/demo-en.gif" width="720">
+
 | Key | Action |
 |---|---|
 | `⌘1`–`⌘9` | Copy the first to ninth visible row and close |
@@ -50,7 +57,7 @@ Press `⌥V` to open the window, type to filter, choose with `↑` `↓`, and pr
 
 ## Look
 
-In Settings, choose the window colors (Simple or App Icon) and the appearance (Match System, Light or Dark).
+In Settings, choose the window colors (Simple or Brown) and the appearance (Match System, Light or Dark).
 
 ## Images
 

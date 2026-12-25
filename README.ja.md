@@ -4,6 +4,11 @@
 
 Copemane（コペマネ）は「コピペマネージャー」の略。名前と値を登録し、グループに分けて呼び出せる、macOS 用のクリップボードアプリ。コピーした文字と画像の履歴も残す。通信はしない。
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-ja-dark.png">
+  <img alt="Copemane のウインドウ。左にグループ、右に名前と値の一覧が並ぶ" src="docs/images/window-ja-light.png" width="720">
+</picture>
+
 macOS 27 以降で動く。
 
 ## 導入と更新
@@ -21,6 +26,8 @@ SIGN_IDENTITY=- scripts/build-app.sh && ditto build/Copemane.app /Applications/C
 ## 使い方
 
 `⌥V` でウインドウを開き、文字を入力して絞り込み、`↑` `↓` で選択して `Return` を押すとクリップボードにコピーされる。元のアプリで `⌘V` を押してペーストする。
+
+<img alt="ウインドウを開き、文字を打って絞り込み、項目をコピーし、グループを切り替える様子" src="docs/images/demo-ja.gif" width="720">
 
 | キー | 動き |
 |---|---|
@@ -42,7 +49,7 @@ SIGN_IDENTITY=- scripts/build-app.sh && ditto build/Copemane.app /Applications/C
 
 ## 見た目
 
-設定で、窓の配色（シンプル、アイコンの色）と明るさ（Mac に合わせる、ライト、ダーク）を選べる。
+設定で、窓の配色（シンプル、ブラウン）と明るさ（Mac に合わせる、ライト、ダーク）を選べる。
 
 ## 画像
 
