@@ -13,7 +13,7 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Resources/Info.plist "$app/Contents/"
 cp LICENSE THIRD_PARTY_LICENSES.txt "$app/Contents/Resources/"
-# actool は相対パスを今のフォルダ以外から探すことがあるため、絶対パスで渡す。
+# actool は相対パスの起点がずれるため、絶対パスで渡す。
 xcrun actool "$PWD/Resources/AppIcon.icon" --compile "$PWD/$app/Contents/Resources" --app-icon AppIcon \
   --platform macosx --minimum-deployment-target 27.0 --output-partial-info-plist "$PWD/.build-app/icon.plist" \
   --errors --warnings --output-format human-readable-text

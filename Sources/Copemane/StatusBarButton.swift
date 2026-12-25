@@ -3,7 +3,7 @@ import AppKit
 extension NSStatusBarButton {
   /// 記録中・一時停止中の表示
   func show(isPaused: Bool) {
-    // メニューバー管理アプリがアイコンを見分ける名前
+    // メニューバー管理アプリ向けの識別名
     setAccessibilityIdentifier("Copemane.StatusItem")
     let description = isPaused ? L10n.text("history.paused") : L10n.text("app.name")
     image = .menuBarIcon(description: description)
