@@ -10,7 +10,7 @@ enum Dialog {
     _ = run(title, detail: detail, buttons: [L10n.text("common.ok")])
   }
 
-  /// `allowsQuitWhileShown` が true なら、表示中もアプリを終了できる。
+  /// true なら、表示中もアプリを終了できる。
   static func confirm(_ title: String, detail: String = "", action: String, cancel: String = L10n.text("common.cancel"), allowsQuitWhileShown: Bool = false) -> Bool {
     run(title, detail: detail, buttons: [action, cancel], allowsQuitWhileShown: allowsQuitWhileShown) == 0
   }
@@ -37,9 +37,9 @@ enum Dialog {
   }
 }
 
-/// 取り込みに失敗したときに出す文と、開くシステム設定の画面。
+/// 取り込みの失敗時に出す文と開く画面
 struct ImportFailure: Equatable {
-  /// 開くシステム設定の画面。開かないときは nil。
+  /// 開くシステム設定の画面。nil なら開かない
   let pane: PrivacyPane?
   let title: String
   let detail: String

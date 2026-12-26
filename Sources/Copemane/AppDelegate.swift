@@ -177,7 +177,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// macOS が許可を聞いている間に画面が止まらないよう、裏で読む。
   private func importFromMaccy() {
     guard let parts, !isImporting else { return }
-    // isImporting は Task の外で立てる。Task の中で立てると、ダイアログの表示中にもう一度選んだ読み込みが、閉じた後に走る。
+    // ダイアログ中の二重押しを止めるため、Task の前に立てる。
     isImporting = true
     parts.panel.close()
     Task {
@@ -194,7 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .failure(let error):
           let failure = ImportMessage.failure(for: error)
           guard let pane = failure.pane else { return Dialog.show(failure.title, detail: failure.detail) }
-          // Copemane の設定ウインドウがシステム設定を隠さないよう閉じる。
+          // 自分の設定ウインドウを閉じ、システム設定を見せる。
           settingsWindow?.close()
           openPrivacySettings(pane)
           guard Dialog.confirm(failure.title, detail: failure.detail, action: L10n.text("import.retry"), allowsQuitWhileShown: true) else { return }
