@@ -3,8 +3,8 @@ import SwiftUI
 
 /// 配色 1 つを、ウインドウの縮図で選ぶラジオボタン
 final class ThemeButton: NSButton {
-  let theme: Copemane.WindowStyle.Theme
-  /// nil は画面の明るさ
+  let theme: WindowStyle.Theme
+  /// nil のときは、画面の明るさ
   var sampleAppearance: NSAppearance? { didSet { needsDisplay = true } }
   var isHovered = false { didSet { needsDisplay = true } }
 
@@ -15,7 +15,7 @@ final class ThemeButton: NSButton {
     set {}
   }
 
-  init(theme: Copemane.WindowStyle.Theme) {
+  init(theme: WindowStyle.Theme) {
     self.theme = theme
     super.init(frame: .zero)
     setButtonType(.radio)
@@ -26,17 +26,16 @@ final class ThemeButton: NSButton {
   @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
   override var intrinsicContentSize: NSSize { NSSize(width: Self.ring.width, height: 76) }
-  override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsets() }
 
   override func draw(_ dirtyRect: NSRect) {
     // 縮図
     let sample = Self.ring.insetBy(dx: 4, dy: 4)
-    WindowSample.image(Copemane.WindowStyle(theme: theme).palette, sampleAppearance)
+    WindowSample.image(WindowStyle(theme: theme).palette, sampleAppearance)
       .draw(in: sample, from: .zero, operation: .sourceOver, fraction: isHighlighted ? 0.7 : 1, respectFlipped: true, hints: nil)
     NSColor.separatorColor.setStroke()
     NSBezierPath(roundedRect: sample.insetBy(dx: 0.5, dy: 0.5), xRadius: 4.5, yRadius: 4.5).stroke()
 
-    // 選択の輪
+    // 選択とポインタの輪
     let isSelected = state == .on
     if isSelected || isHovered {
       (isSelected ? NSColor.controlAccentColor : .quaternaryLabelColor).setStroke()
@@ -60,16 +59,17 @@ final class ThemeButton: NSButton {
   override func mouseExited(with event: NSEvent) { isHovered = false }
 
   override func keyDown(with event: NSEvent) {
+    guard event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]) else { return super.keyDown(with: event) }
     let buttons = superview as? ThemeButtons
     switch event.specialKey {
-    case .leftArrow?, .upArrow?: buttons?.move(from: self, by: -1)
-    case .rightArrow?, .downArrow?: buttons?.move(from: self, by: 1)
+    case .leftArrow?, .upArrow?: buttons?.selectNeighbor(of: self, by: -1)
+    case .rightArrow?, .downArrow?: buttons?.selectNeighbor(of: self, by: 1)
     default: super.keyDown(with: event)
     }
   }
 }
 
-/// 標準の丸と文字の外でも押せるセル
+/// 枠の中のどこでも押せるセル
 private final class ThemeButtonCell: NSButtonCell {
   override func hitTest(for event: NSEvent, in cellFrame: NSRect, of controlView: NSView) -> NSCell.HitResult {
     cellFrame.contains(controlView.convert(event.locationInWindow, from: nil)) ? [.contentArea, .trackableArea] : []
@@ -77,13 +77,13 @@ private final class ThemeButtonCell: NSButtonCell {
 }
 
 final class ThemeButtons: NSStackView {
-  var pick: (Copemane.WindowStyle.Theme) -> Void = { _ in }
+  var onPick: (WindowStyle.Theme) -> Void = { _ in }
   var buttons: [ThemeButton] { arrangedSubviews.compactMap { $0 as? ThemeButton } }
 
   init() {
     super.init(frame: .zero)
     spacing = 10
-    for theme in Copemane.WindowStyle.Theme.allCases {
+    for theme in WindowStyle.Theme.allCases {
       let button = ThemeButton(theme: theme)
       button.target = self
       button.action = #selector(press)
@@ -96,31 +96,31 @@ final class ThemeButtons: NSStackView {
 
   @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-  func show(_ theme: Copemane.WindowStyle.Theme, appearance: NSAppearance?) {
+  func show(_ theme: WindowStyle.Theme, appearance: NSAppearance?) {
     for button in buttons {
       button.state = button.theme == theme ? .on : .off
       button.sampleAppearance = appearance
     }
   }
 
-  func move(from button: ThemeButton, by step: Int) {
+  func selectNeighbor(of button: ThemeButton, by step: Int) {
     guard let index = buttons.firstIndex(of: button), buttons.indices.contains(index + step) else { return }
     let next = buttons[index + step]
     window?.makeFirstResponder(next)
     next.performClick(nil)
   }
 
-  @objc private func press(_ sender: ThemeButton) { pick(sender.theme) }
+  @objc private func press(_ sender: ThemeButton) { onPick(sender.theme) }
 }
 
 struct ThemePicker: NSViewRepresentable {
-  @Binding var theme: Copemane.WindowStyle.Theme
+  @Binding var theme: WindowStyle.Theme
   let appearance: NSAppearance?
 
   func makeNSView(context: Context) -> ThemeButtons { ThemeButtons() }
 
   func updateNSView(_ view: ThemeButtons, context: Context) {
-    view.pick = { theme = $0 }
+    view.onPick = { theme = $0 }
     view.show(theme, appearance: appearance)
   }
 

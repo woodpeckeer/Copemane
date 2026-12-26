@@ -55,7 +55,7 @@ import Testing
     return window
   }
 
-  private func wait() { RunLoop.main.run(until: .now + 0.2) }
+  private func wait() { RunLoop.main.run(until: .now + 0.02) }
 
   private func descendants(of view: NSView) -> [NSView] {
     view.subviews.flatMap { [$0] + descendants(of: $0) }
@@ -73,7 +73,7 @@ import Testing
     picker.buttons.filter { $0.state == .on }.map(\.theme)
   }
 
-  private func keyDown(_ characters: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = [], in window: NSWindow) throws -> NSEvent {
+  private func keyDownEvent(_ characters: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = [], in window: NSWindow) throws -> NSEvent {
     try #require(NSEvent.keyEvent(
       with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber,
       context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
@@ -103,7 +103,7 @@ import Testing
   }
 
   @Test(arguments: [(Theme.simple, Theme.drawer), (.drawer, .simple)])
-  func pressingAThemeSavesItAndTellsOnce(from: Theme, to: Theme) throws {
+  func pressingAThemeSavesItAndNotifiesOnce(from: Theme, to: Theme) throws {
     let settings = settings(from)
     var told: [Copemane.WindowStyle] = []
     settings.onStyleChange = { told.append($0) }
@@ -138,7 +138,7 @@ import Testing
 
   // MARK: - クリック
 
-  /// 枠なしは、画面の外に置ける形
+  /// 画面の外に置ける、枠なしウインドウの表示
   private func showOffScreen(_ window: NSWindow) throws {
     window.alphaValue = 0
     window.setFrameOrigin(NSPoint(x: -3000, y: -3000))
@@ -152,11 +152,11 @@ import Testing
     var steps: [(NSEvent.EventType, NSPoint)] = [(.leftMouseDown, start)]
     if release != nil { steps.append((.leftMouseDragged, end)) }
     steps.append((.leftMouseUp, end))
-    func deliver(within seconds: TimeInterval) {
+    func processEvents(within seconds: TimeInterval) {
       while let next = NSApp.nextEvent(matching: .any, until: .now + seconds, inMode: .default, dequeue: true) { NSApp.sendEvent(next) }
     }
-    deliver(within: 0.05)
-    // テストを回すループを止めない、内側からの投入
+    processEvents(within: 0.01)
+    // 外から積むと残りが実行されず成功になるための、内側の投入
     RunLoop.main.perform { [steps] in
       MainActor.assumeIsolated {
         for (type, location) in steps {
@@ -168,7 +168,7 @@ import Testing
         }
       }
     }
-    deliver(within: 0.2)
+    processEvents(within: 0.05)
     wait()
   }
 
@@ -266,7 +266,7 @@ import Testing
     let next = try #require(picker.buttons.first { $0.theme == to })
     try #require(window.makeFirstResponder(start))
 
-    start.keyDown(with: try keyDown(arrow.character, arrow.code, [.numericPad, .function], in: window))
+    start.keyDown(with: try keyDownEvent(arrow.character, arrow.code, [.numericPad, .function], in: window))
     wait()
 
     #expect(settings.style.theme == to)
@@ -285,14 +285,29 @@ import Testing
     let picker = try picker(in: window)
     let button = try #require(picker.buttons.first { $0.theme == end })
     try #require(window.makeFirstResponder(button))
+    // 上下どちらへも動ける、途中のスクロール位置
+    let scroll = try #require(button.enclosingScrollView)
+    scroll.contentView.scroll(to: NSPoint(x: 0, y: scroll.contentView.bounds.minY + 60))
+    scroll.reflectScrolledClipView(scroll.contentView)
+    wait()
+    let position = scroll.contentView.bounds.origin
 
-    button.keyDown(with: try keyDown(arrow.character, arrow.code, [.numericPad, .function], in: window))
+    button.keyDown(with: try keyDownEvent(arrow.character, arrow.code, [.numericPad, .function], in: window))
     wait()
 
     #expect(settings.style.theme == end)
     #expect(told == 0)
     #expect(selected(picker) == [end])
     #expect(window.firstResponder === button)
+    #expect(scroll.contentView.bounds.origin == position)
+
+    // 端の矢印の受け渡し
+    let above = button.nextResponder
+    let recorder = KeyRecorder()
+    button.nextResponder = recorder
+    button.keyDown(with: try keyDownEvent(arrow.character, arrow.code, [.numericPad, .function], in: window))
+    button.nextResponder = above
+    #expect(recorder.codes.isEmpty)
   }
 
   private final class KeyRecorder: NSResponder {
@@ -300,8 +315,33 @@ import Testing
     override func keyDown(with event: NSEvent) { codes.append(event.keyCode) }
   }
 
+  @Test(arguments: Arrow.allCases, [NSEvent.ModifierFlags.command, .option, .shift, .control])
+  func arrowsWithAModifierArePassedOn(arrow: Arrow, modifier: NSEvent.ModifierFlags) throws {
+    let from: Theme = arrow.isForward ? .simple : .drawer
+    let settings = settings(from)
+    var told = 0
+    settings.onStyleChange = { _ in told += 1 }
+    let window = settingsWindow(settings)
+    let picker = try picker(in: window)
+    let button = try #require(picker.buttons.first { $0.theme == from })
+    try #require(window.makeFirstResponder(button))
+
+    let above = button.nextResponder
+    let recorder = KeyRecorder()
+    button.nextResponder = recorder
+    button.keyDown(with: try keyDownEvent(arrow.character, arrow.code, [modifier, .numericPad, .function], in: window))
+    button.nextResponder = above
+    wait()
+
+    #expect(recorder.codes == [arrow.code])
+    #expect(settings.style.theme == from)
+    #expect(told == 0)
+    #expect(selected(picker) == [from])
+    #expect(window.firstResponder === button)
+  }
+
   @Test(arguments: Theme.allCases)
-  func escapeOnASampleStillClosesTheWindow(theme: Theme) throws {
+  func escapeOnAThemeButtonStillClosesTheWindow(theme: Theme) throws {
     let window = settingsWindow(settings())
     let button = try #require(try picker(in: window).buttons.first { $0.theme == theme })
     try #require(window.makeFirstResponder(button))
@@ -311,15 +351,15 @@ import Testing
     }
     defer { NotificationCenter.default.removeObserver(observer) }
 
-    // ボタンが上に渡すキー
+    // 親へ渡る Esc
     let above = button.nextResponder
     let recorder = KeyRecorder()
     button.nextResponder = recorder
-    button.keyDown(with: try keyDown("\u{1B}", 53, in: window))
+    button.keyDown(with: try keyDownEvent("\u{1B}", 53, in: window))
     button.nextResponder = above
     #expect(recorder.codes == [53])
 
-    // フォーカスのある位置からの取り消し操作
+    // フォーカス位置からの取り消し
     window.firstResponder?.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
     wait()
     #expect(closed == 1)
@@ -327,7 +367,7 @@ import Testing
 
   // MARK: - ほかの項目
 
-  @Test func keepsTheNumberBeingTyped() throws {
+  @Test func pickingAThemeKeepsTheNumberBeingTyped() throws {
     let settings = settings()
     let window = settingsWindow(settings)
     let picker = try picker(in: window)
@@ -451,7 +491,7 @@ import Testing
   func sampleUsesTheColorsOfTheWindow(theme: Theme, dark: Bool) throws {
     let image = WindowSample.image(Copemane.WindowStyle(theme: theme).palette, try appearance(dark: dark))
     #expect(image.size == NSSize(width: 76, height: 50))
-    // 逆の明るさの描き先
+    // 指定と逆の明るさの画面への描画
     let bitmap = try draw(width: 76, height: 50, under: try appearance(dark: !dark)) {
       image.draw(in: NSRect(origin: .zero, size: WindowSample.size))
     }
@@ -471,7 +511,7 @@ import Testing
 
   // MARK: - ボタンの見た目
 
-  /// 中点は、輪の上下左右の辺の中ほど
+  /// 輪の四辺それぞれの、中央の点
   private let ringPoints = [(42, 1), (1, 29), (82, 29), (42, 56)]
 
   private func button(_ theme: Theme, dark: Bool) throws -> ThemeButton {
@@ -493,7 +533,7 @@ import Testing
     try points.map { try #require(bitmap.colorAt(x: $0.0, y: $0.1)) }
   }
 
-  private func crossing(_ type: NSEvent.EventType) throws -> NSEvent {
+  private func pointerEvent(_ type: NSEvent.EventType) throws -> NSEvent {
     try #require(NSEvent.enterExitEvent(
       with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
       eventNumber: 0, trackingNumber: 0, userData: nil))
@@ -518,7 +558,7 @@ import Testing
     func expectRing(_ expected: NSColor?, _ label: Comment) throws {
       for color in try colors(try render(button), at: ringPoints) {
         if let expected {
-          // 薄い色の、大きい色味の誤差
+          // 薄い色で広げる、色の許容差
           #expect(isSame(color, expected, within: expected.alphaComponent < 0.5 ? 0.1 : 0.015), label)
         } else {
           #expect(color.alphaComponent < 0.01, label)
@@ -527,12 +567,12 @@ import Testing
     }
 
     try expectRing(nil, "未選択")
-    button.mouseEntered(with: try crossing(.mouseEntered))
+    button.mouseEntered(with: try pointerEvent(.mouseEntered))
     #expect(button.isHovered)
     try expectRing(faint, "ポインタ")
     button.state = .on
     try expectRing(accent, "選択中とポインタ")
-    button.mouseExited(with: try crossing(.mouseExited))
+    button.mouseExited(with: try pointerEvent(.mouseExited))
     #expect(!button.isHovered)
     try expectRing(accent, "選択中")
     // 輪の太さ
@@ -544,7 +584,7 @@ import Testing
     try expectRing(nil, "選択を外した後")
   }
 
-  @Test func watchesThePointer() throws {
+  @Test func tracksThePointer() throws {
     let window = settingsWindow(settings())
     for button in try picker(in: window).buttons {
       button.updateTrackingAreas()
@@ -581,16 +621,83 @@ import Testing
     #expect(abs(CGFloat(left + right + 1) / 2 - 42) <= 2)
   }
 
+  // MARK: - 描き直し
+
+  /// 操作の後の描画回数を返す count の受け渡し
+  private func countingDraws(_ body: (_ count: (ThemeButton, () throws -> Void) throws -> Int) throws -> Void) throws {
+    typealias Draw = @convention(c) (AnyObject, Selector, NSRect) -> Void
+    let selector = #selector(NSView.draw(_:))
+    let method = try #require(class_getInstanceMethod(ThemeButton.self, selector))
+    let original = method_getImplementation(method)
+    let call = unsafeBitCast(original, to: Draw.self)
+    var draws: [ObjectIdentifier: Int] = [:]
+    let block: @convention(block) (AnyObject, NSRect) -> Void = { button, rect in
+      draws[ObjectIdentifier(button), default: 0] += 1
+      call(button, selector, rect)
+    }
+    let replacement = imp_implementationWithBlock(block)
+    method_setImplementation(method, replacement)
+    defer {
+      method_setImplementation(method, original)
+      imp_removeBlock(replacement)
+    }
+    try body { button, action in
+      @MainActor func display() {
+        wait()
+        button.window?.displayIfNeeded()
+      }
+      display()
+      draws = [:]
+      try action()
+      display()
+      return draws[ObjectIdentifier(button)] ?? 0
+    }
+  }
+
+  @Test(arguments: Theme.allCases)
+  func redrawsWhenThePointerComesAndGoes(theme: Theme) throws {
+    let window = settingsWindow(settings())
+    let button = try #require(try picker(in: window).buttons.first { $0.theme == theme })
+    try countingDraws { count in
+      let entered = try pointerEvent(.mouseEntered), exited = try pointerEvent(.mouseExited)
+      let untouched = try count(button) {}
+      let came = try count(button) { button.mouseEntered(with: entered) }
+      let went = try count(button) { button.mouseExited(with: exited) }
+      #expect(untouched == 0)
+      #expect(came > 0)
+      #expect(went > 0)
+    }
+  }
+
+  @Test(arguments: Theme.allCases)
+  func redrawsWhenTheBrightnessOrTheThemeChanges(theme: Theme) throws {
+    let settings = settings(theme)
+    let window = settingsWindow(settings)
+    let picker = try picker(in: window)
+    try countingDraws { count in
+      for button in picker.buttons {
+        for brightness in [Brightness.dark, .light, .system] {
+          let draws = try count(button) { settings.style.brightness = brightness }
+          #expect(draws > 0, "\(button.theme) \(brightness)")
+        }
+        for next in [other(than: theme), theme] {
+          let draws = try count(button) { settings.style.theme = next }
+          #expect(draws > 0, "\(button.theme) \(next)")
+        }
+      }
+    }
+  }
+
   // MARK: - 明るさ
 
-  /// 画面の明るさと、設定の明るさに合う縮図
+  /// 全ボタンの縮図と、指定の明るさの照合
   private func expectSamples(_ picker: ThemeButtons, dark: Bool) throws {
     for button in picker.buttons {
       try expectSample(try render(button), button.theme, dark: dark, offset: 4)
     }
   }
 
-  private func withScreen(dark: Bool, _ body: () throws -> Void) throws {
+  private func withAppAppearance(dark: Bool, _ body: () throws -> Void) throws {
     let before = NSApp.appearance
     defer { NSApp.appearance = before }
     NSApp.appearance = try appearance(dark: dark)
@@ -599,7 +706,7 @@ import Testing
 
   @Test(arguments: [false, true])
   func samplesFollowTheBrightnessSetting(screenIsDark: Bool) throws {
-    try withScreen(dark: screenIsDark) {
+    try withAppAppearance(dark: screenIsDark) {
       let settings = settings()
       let window = settingsWindow(settings)
       let picker = try picker(in: window)
@@ -614,7 +721,7 @@ import Testing
 
   @Test(arguments: [false, true])
   func samplesFollowTheScreenWhileOpen(startsDark: Bool) throws {
-    try withScreen(dark: startsDark) {
+    try withAppAppearance(dark: startsDark) {
       let window = settingsWindow(settings())
       let picker = try picker(in: window)
       try expectSamples(picker, dark: startsDark)
@@ -628,7 +735,7 @@ import Testing
 
   @Test(arguments: [false, true])
   func onlyTheSamplesTakeTheOppositeBrightness(screenIsDark: Bool) throws {
-    try withScreen(dark: screenIsDark) {
+    try withAppAppearance(dark: screenIsDark) {
       let settings = settings()
       let window = settingsWindow(settings)
       let picker = try picker(in: window)

@@ -4,10 +4,10 @@ import AppKit
 enum WindowSample {
   static let size = NSSize(width: 76, height: 50)
 
-  /// 明るさの nil は、描く先の画面の明るさ
+  /// 明るさが nil のときは、描く先の明るさ
   static func image(_ palette: Palette?, _ appearance: NSAppearance?) -> NSImage {
     let image = NSImage(size: size, flipped: true) { _ in
-      let colors = palette.map(Colors.init) ?? .standard
+      let colors = palette.map(Colors.init) ?? .system
       (appearance ?? .currentDrawing()).performAsCurrentDrawingAppearance { draw(colors) }
       return true
     }
@@ -40,8 +40,11 @@ enum WindowSample {
       field = .textBackgroundColor
       fieldBorder = .separatorColor
       separator = .separatorColor
-      // 半透明の素材に近い灰色
-      sidebar = NSColor(name: nil) { NSColor(srgbRed: $0.isDark ? 40 / 255 : 240 / 255, green: $0.isDark ? 40 / 255 : 240 / 255, blue: $0.isDark ? 40 / 255 : 240 / 255, alpha: 1) }
+      // 半透明の左の一覧に近い灰色
+      sidebar = NSColor(name: nil) {
+        let value: CGFloat = ($0.isDark ? 40 : 240) / 255
+        return NSColor(srgbRed: value, green: value, blue: value, alpha: 1)
+      }
       sidebarSelection = .unemphasizedSelectedContentBackgroundColor
       sidebarText = .secondaryLabelColor
       content = .controlBackgroundColor
@@ -51,7 +54,7 @@ enum WindowSample {
       selectedText = .alternateSelectedControlTextColor
     }
 
-    static let standard = Colors()
+    static let system = Colors()
   }
 
   private static func draw(_ colors: Colors) {
