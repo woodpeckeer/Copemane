@@ -190,6 +190,18 @@ extension AppEventTests {
       }
     }
 
+    @Test func holdingTabKeepsMovingOnePartAtATime() async throws {
+      try await onSettings { screen in
+        try screen.focus("remove#0")
+        var visited: [String] = []
+        for _ in 0..<3 {
+          try await screen.press(.tab, repeating: true)
+          visited.append(screen.focused)
+        }
+        #expect(visited == ["remove#1", "add", "import"])
+      }
+    }
+
     @Test(arguments: [NSEvent.ModifierFlags(), .capsLock])
     func spaceOnASwitchIsTakenAndTogglesIt(flags: NSEvent.ModifierFlags) async throws {
       try await onSettings { screen in
