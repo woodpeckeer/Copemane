@@ -35,6 +35,14 @@ enum Dialog {
   }
 }
 
+/// 取り込みに失敗したときの応じ方。
+struct ImportFailure: Equatable {
+  /// 開く設定画面。開かないときは nil。
+  let pane: PrivacyPane?
+  let title: String
+  let detail: String
+}
+
 /// 取り込みの結果の文。
 enum ImportMessage {
   static func text(for report: ImportReport) -> String {
@@ -53,5 +61,9 @@ enum ImportMessage {
     case MaccyImportError.accessDenied: L10n.text("import.denied")
     default: L10n.text("import.unreadable")
     }
+  }
+
+  static func failure(for error: any Error) -> ImportFailure {
+    ImportFailure(pane: nil, title: "", detail: "")
   }
 }

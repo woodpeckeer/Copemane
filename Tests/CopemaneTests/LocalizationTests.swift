@@ -20,6 +20,13 @@ private func table(_ language: String) throws -> [String: String] {
     #expect(!ja.isEmpty)
   }
 
+  @Test(arguments: ["ja", "en"])
+  func importPermissionGuideIsTranslated(language: String) throws {
+    let keys = try Set(table(language).keys)
+    #expect(keys.contains("import.denied.detail"))
+    #expect(keys.contains("import.permissionOff"))
+  }
+
   @Test func fixedGroupNames() throws {
     #expect(try table("ja")["scope.all"] == "すべて")
     #expect(try table("en")["scope.all"] == "All")
