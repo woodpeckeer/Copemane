@@ -101,7 +101,7 @@ extension AppEventTests {
 
     // MARK: - フォーカスを失った後
 
-    @Test func tabAfterLosingTheFocusContinuesFromTheLastPart() async throws {
+    @Test func tabAfterLosingTheFocusContinuesFromTheLastFocusedPart() async throws {
       try await onSettings { screen in
         try screen.focus("login")
         try await screen.press(.tab)
@@ -124,7 +124,7 @@ extension AppEventTests {
       }
     }
 
-    @Test func withoutFocusSpaceAndArrowsDoNothingAndShiftTabGoesBeforeTheLastPart() async throws {
+    @Test func withoutFocusSpaceAndArrowsDoNothingAndShiftTabGoesBeforeTheLastFocusedPart() async throws {
       try await onSettings { screen in
         try screen.focus("universal")
         for expected in ["remove#0", "remove#1", "add", "import", "restore", "showFiles"] {
@@ -249,7 +249,7 @@ extension AppEventTests {
         let event = try screen.event(key, window: other)
         try #require(event.window === other)
         #expect(!screen.window.keyNavigation.handle(event))
-        #expect(reachesAppKit(event))
+        #expect(sendThroughApp(event))
         try await wait()
         #expect(screen.focused == "universal")
         #expect(screen.settings.rules.recordsUniversalClipboard)
@@ -560,7 +560,7 @@ extension AppEventTests {
 
     // MARK: - マウスと読み上げ
 
-    @Test func clickingTheReplacedButtonsRunsEachActionOnce() async throws {
+    @Test func clickingEachButtonRunsItsActionOnce() async throws {
       try await onSettings { screen in
         for name in ["import", "showFiles", "remove#1"] {
           try #require(try screen.part(name) as? NSButton, "\(name)").performClick(nil)
@@ -807,7 +807,7 @@ private final class Screen {
       if key == .space || key == .return { try #require(!["login", "add"].contains(name(of: target)), "\(name(of: target)) は押せない") }
     }
     let event = try event(key, flags, repeating: repeating)
-    if reachesAppKit(event), !(target is KeyboardShortcuts.RecorderCocoa) {
+    if sendThroughApp(event), !(target is KeyboardShortcuts.RecorderCocoa) {
       if key == .escape, !isText {
         window.firstResponder?.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
       } else if target != nil {
@@ -843,9 +843,9 @@ private final class CountingPopUp: NSPopUpButton {
   override func keyDown(with event: NSEvent) {}
 }
 
-/// NSApp に送ったキーが、AppKit の処理まで渡るか
+/// - Returns: アプリが消費せず、AppKit の処理まで渡ったら true
 @MainActor
-private func reachesAppKit(_ event: NSEvent) -> Bool {
+private func sendThroughApp(_ event: NSEvent) -> Bool {
   final class Seen { var value = false }
   let seen = Seen()
   let number = event.windowNumber, code = event.keyCode

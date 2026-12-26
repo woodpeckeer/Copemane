@@ -48,14 +48,14 @@ final class SettingsKeyNavigation {
   /// 上から順
   private var tabStops: [NSControl] {
     guard let content = window.contentView else { return [] }
-    func height(_ control: NSControl) -> CGFloat { control.convert(control.bounds, to: nil).midY }
-    return Self.controls(in: content).sorted { height($0) > height($1) }
+    func verticalPosition(_ control: NSControl) -> CGFloat { control.convert(control.bounds, to: nil).midY }
+    return Self.controls(in: content).sorted { verticalPosition($0) > verticalPosition($1) }
   }
 
   private static func controls(in view: NSView) -> [NSControl] {
     if view.isHidden { return [] }
     switch view {
-    // 選択中の縮図だけで止まるラジオボタンの組
+    // 配色の移り先は、選択中の縮図だけ
     case let button as ThemeButton: return button.state == .on ? [button] : []
     case let field as NSTextField: return field.isEditable ? [field] : []
     case let control as NSControl where control is NSButton || control is NSSwitch: return control.isEnabled ? [control] : []
