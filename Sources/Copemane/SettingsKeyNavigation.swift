@@ -71,7 +71,9 @@ final class SettingsKeyNavigation {
   private func move(by step: Int) {
     let stops = tabStops
     guard !stops.isEmpty else { return }
-    let next = if let current = stops.firstIndex(where: { $0 === focused ?? lastFocused }) {
+    let origin = focused ?? lastFocused
+    // 選択から外れた縮図からは、選択中の縮図を起点にする
+    let next = if let current = stops.firstIndex(where: { $0 === origin || ($0 is ThemeButton && origin is ThemeButton) }) {
       current + step
     } else if let lastFocused, let lost = lastOrder.firstIndex(of: lastFocused) {
       // 消えた部品の後ろか前に残っている部品

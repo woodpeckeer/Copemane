@@ -494,6 +494,19 @@ extension AppEventTests {
       }
     }
 
+    @Test(arguments: [(NSEvent.ModifierFlags(), "brightness"), (.shift, "login")])
+    func tabAfterClickingTheOtherThemeLeavesTheThemes(flags: NSEvent.ModifierFlags, expected: String) async throws {
+      try await onSettings { screen in
+        try screen.focus("theme:simple")
+        try await screen.press(.right)
+        try #require(screen.focused == "theme:drawer", "矢印で隣の配色に移らない")
+        try #require(try screen.part("theme:simple") as? NSButton).performClick(nil)
+        try await wait()
+        try await screen.press(.tab, flags)
+        #expect(screen.focused == expected)
+      }
+    }
+
     @Test(arguments: [(Theme.simple, SettingsKey.right), (.simple, .down), (.drawer, .left), (.drawer, .up)])
     func arrowsStillChangeTheTheme(from: Theme, key: SettingsKey) async throws {
       let to: Theme = from == .simple ? .drawer : .simple
