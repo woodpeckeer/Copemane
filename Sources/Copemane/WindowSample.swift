@@ -17,7 +17,7 @@ enum WindowSample {
 
   private struct Colors {
     let window, field, fieldBorder, separator: NSColor
-    let sidebar, sidebarSelection, sidebarText: NSColor
+    let sidebar, sidebarText, sidebarSelection, sidebarSelectedText: NSColor
     let content, text, secondaryText, selection, selectedText: NSColor
 
     init(_ palette: Palette) {
@@ -26,8 +26,9 @@ enum WindowSample {
       fieldBorder = palette.fieldBorder
       separator = palette.separator
       sidebar = palette.sidebarBackground
-      sidebarSelection = palette.sidebar.weakBackground
       sidebarText = palette.sidebar.text
+      sidebarSelection = palette.sidebar.weakBackground
+      sidebarSelectedText = palette.sidebar.weakText
       content = palette.contentBackground
       text = palette.items.text
       secondaryText = palette.items.secondaryText
@@ -45,8 +46,9 @@ enum WindowSample {
         let value: CGFloat = ($0.isDark ? 40 : 240) / 255
         return NSColor(srgbRed: value, green: value, blue: value, alpha: 1)
       }
-      sidebarSelection = .unemphasizedSelectedContentBackgroundColor
       sidebarText = .secondaryLabelColor
+      sidebarSelection = .unemphasizedSelectedContentBackgroundColor
+      sidebarSelectedText = .secondaryLabelColor
       content = .controlBackgroundColor
       text = .labelColor
       secondaryText = .secondaryLabelColor
@@ -74,7 +76,7 @@ enum WindowSample {
     // 左の一覧
     fill(colors.sidebar, 0, 11.5, 20, 31.5)
     fill(colors.sidebarSelection, 2, 14, 16, 6, radius: 2)
-    fill(colors.sidebarText, 4, 16, 9, 2, radius: 1)
+    fill(colors.sidebarSelectedText, 4, 16, 9, 2, radius: 1)
     for y in [23.0, 29] { fill(colors.sidebarText, 4, y, 11, 2, radius: 1) }
 
     // 項目の一覧

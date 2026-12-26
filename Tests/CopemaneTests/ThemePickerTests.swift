@@ -476,6 +476,7 @@ import Testing
       ("左の一覧の文字", 9, 24, [sidebar, isDrawer ? drawer.sidebar.text : .secondaryLabelColor]),
       ("選択行の文字", 30, 23, [selection, isDrawer ? drawer.items.strongText : .alternateSelectedControlTextColor]),
       ("左の一覧の選択", 15, 15, [sidebar, isDrawer ? drawer.sidebar.weakBackground : .unemphasizedSelectedContentBackgroundColor]),
+      ("左の一覧の選択の文字", 8, 17, [sidebar, isDrawer ? drawer.sidebar.weakBackground : .unemphasizedSelectedContentBackgroundColor, isDrawer ? drawer.sidebar.weakText : .secondaryLabelColor]),
       ("項目の文字", 30, 16, [content, isDrawer ? drawer.items.text : .labelColor]),
       ("説明の文字", 55, 16, [content, isDrawer ? drawer.items.secondaryText : .secondaryLabelColor]),
       ("並び順の枠", 67, 5, [window, isDrawer ? drawer.fieldBorder : .separatorColor]),
