@@ -14,6 +14,7 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
   let items: ItemTableView
   let groupList: GroupListView
   let emptyView: EmptyStateView
+  let settingsButton: SettingsButton
   var isDragging = false
 
   private let sortButton = NSPopUpButton()
@@ -32,6 +33,7 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
     items = ItemTableView(model: model, palette: palette)
     groupList = GroupListView(model: model, palette: palette)
     emptyView = EmptyStateView(model: model, palette: palette)
+    settingsButton = SettingsButton(palette: palette) { [weak model] in model?.perform(.openSettings) }
     picker = PickerView(palette: palette)
     super.init(nibName: nil, bundle: nil)
   }
@@ -56,7 +58,11 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
     let header = NSStackView(views: [palette.map { FieldFrame(searchField, palette: $0) } ?? searchField, sortButton])
 
     let sidebar = background(.sidebar, palette?.sidebarBackground)
-    pin(groupList, to: sidebar)
+    let settingsLine = palette.map { ColorView($0.sidebar.weakBackground, height: 1) } ?? separatorLine(nil)
+    for part in [groupList, settingsLine, settingsButton] {
+      part.translatesAutoresizingMaskIntoConstraints = false
+      sidebar.addSubview(part)
+    }
 
     statusLabel.font = .systemFont(ofSize: 11)
     statusLabel.lineBreakMode = .byTruncatingTail
@@ -84,6 +90,8 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
       root.addSubview(part)
     }
     picker.isHidden = true
+    // 低い窓で縮む高さ
+    pickerHeight.priority = .defaultLow
     pickerShadow.isHidden = true
     pickerShadow.wantsLayer = true
     pickerShadow.shadow = Self.makeShadow()
@@ -99,6 +107,18 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
       sidebar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
       sidebar.widthAnchor.constraint(equalToConstant: Self.sidebarWidth),
       sidebar.bottomAnchor.constraint(equalTo: lines[1].topAnchor),
+      groupList.topAnchor.constraint(equalTo: sidebar.topAnchor),
+      groupList.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor),
+      groupList.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor),
+      groupList.bottomAnchor.constraint(equalTo: settingsLine.topAnchor),
+      settingsLine.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 16),
+      settingsLine.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -16),
+      settingsLine.heightAnchor.constraint(equalToConstant: 1),
+      settingsLine.bottomAnchor.constraint(equalTo: settingsButton.topAnchor, constant: -6),
+      settingsButton.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 10),
+      settingsButton.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -10),
+      settingsButton.heightAnchor.constraint(equalToConstant: 28),
+      settingsButton.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor, constant: -8),
       items.topAnchor.constraint(equalTo: sidebar.topAnchor),
       items.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor),
       items.trailingAnchor.constraint(equalTo: root.trailingAnchor),
@@ -115,6 +135,7 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
       pickerShadow.centerXAnchor.constraint(equalTo: root.centerXAnchor),
       pickerShadow.topAnchor.constraint(equalTo: root.topAnchor, constant: 50),
       pickerShadow.widthAnchor.constraint(equalToConstant: PickerView.width),
+      pickerShadow.bottomAnchor.constraint(lessThanOrEqualTo: lines[1].topAnchor, constant: -4),
       pickerHeight,
     ])
     connect()

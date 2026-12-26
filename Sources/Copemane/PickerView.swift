@@ -4,7 +4,8 @@ import AppKit
 @MainActor
 final class PickerView: NSVisualEffectView, NSSearchFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
   static let width: CGFloat = 320
-  private static let maximumHeight: CGFloat = 300
+  /// 操作 11 件が収まる高さ
+  private static let maximumHeight: CGFloat = 362
 
   var onDismiss: () -> Void = {}
 
