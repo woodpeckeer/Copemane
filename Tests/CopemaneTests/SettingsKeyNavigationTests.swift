@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import CopemaneCore
 import KeyboardShortcuts
 import SwiftUI
@@ -72,6 +73,23 @@ extension AppEventTests {
       #expect(KeyboardShortcuts.getShortcut(for: .toggle) == before)
     }
 
+    @Test(arguments: [NSEvent.ModifierFlags(), .shift])
+    func leavingTheShortcutFieldStopsRecording(flags: NSEvent.ModifierFlags) async throws {
+      try await onSettings { screen in
+        var recording: [Bool] = []
+        let name = Notification.Name("KeyboardShortcuts_recorderActiveStatusDidChange")
+        let observer = NotificationCenter.default.publisher(for: name).sink { note in
+          recording += note.userInfo?.values.compactMap { $0 as? Bool } ?? []
+        }
+        defer { observer.cancel() }
+        try screen.focus("shortcut")
+        try await wait()
+        try #require(recording.last == true, "記録が始まらない")
+        try await screen.press(.tab, flags)
+        #expect(recording.last == false)
+      }
+    }
+
     @Test func openingPutsTheFocusOnTheLoginSwitchWithoutStartingToRecord() async throws {
       try await onSettings { screen in
         for opening in 1...2 {
@@ -79,8 +97,31 @@ extension AppEventTests {
           let recorder = try #require(try screen.part("shortcut") as? NSControl)
           #expect(recorder.currentEditor() == nil, "\(opening) 回目")
           screen.window.close()
-          screen.controller.prepare()
+          screen.controller.open { _ in }
           try await wait()
+        }
+      }
+    }
+
+    @Test func displayingTheWindowPutsTheFocusOnTheLoginSwitchOnlyWhenItOpens() async throws {
+      try await onSettings(prepared: false) { screen in
+        func display(_ window: NSWindow) {
+          window.alphaValue = 0
+          window.setFrameOrigin(NSPoint(x: -3000, y: -3000))
+          window.orderFrontRegardless()
+        }
+        for opening in 1...2 {
+          screen.controller.open(display: display)
+          try await wait()
+          try #require(screen.window.isVisible)
+          #expect(screen.focused == "login", "\(opening) 回目")
+          #expect(screen.settings.rules.limit == 200, "\(opening) 回目")
+
+          try screen.focus("universal")
+          screen.controller.open(display: display)
+          try await wait()
+          #expect(screen.focused == "universal", "\(opening) 回目")
+          screen.window.close()
         }
       }
     }
@@ -110,6 +151,18 @@ extension AppEventTests {
         try await wait()
         try await screen.press(.tab)
         #expect(screen.focused == "brightness")
+      }
+    }
+
+    @Test func tabAfterTheWindowLosesTheKeyStatusContinuesFromTheLastFocusedPart() async throws {
+      try await onSettings { screen in
+        try screen.focus("universal")
+        try await wait()
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: screen.window)
+        try await wait()
+        try #require(!SettingsKeyNavigationTests.allParts.contains(screen.focused), "フォーカスが外れない")
+        try await screen.press(.tab)
+        #expect(screen.focused == "remove#0")
       }
     }
 
@@ -165,11 +218,11 @@ extension AppEventTests {
     @Test func rebuildingTheScreenDoesNotMakeKeysActTwice() async throws {
       try await onSettings { screen in
         for _ in 0..<3 {
-          screen.controller.prepare()
+          screen.controller.open { _ in }
           try await wait()
         }
         screen.window.close()
-        screen.controller.prepare()
+        screen.controller.open { _ in }
         try await wait()
         try screen.focus("login")
         try await screen.press(.tab)
@@ -711,7 +764,7 @@ private final class Screen {
     controller = SettingsWindowController(settings: settings, actions: actions)
     window = try #require(controller.window as? EscapableWindow)
     if prepared {
-      controller.prepare()
+      controller.open { _ in }
     } else {
       window.contentViewController = NSHostingController(rootView: SettingsView(settings: settings, actions: actions))
     }

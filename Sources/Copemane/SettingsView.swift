@@ -29,19 +29,22 @@ final class SettingsWindowController: NSWindowController {
   @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
   func show() {
-    guard let window else { return }
-    if !window.isVisible { prepare() }
-    NSApp.activate()
-    window.makeKeyAndOrderFront(nil)
+    open {
+      NSApp.activate()
+      $0.makeKeyAndOrderFront(nil)
+    }
   }
 
   /// 控えの一覧とログイン時の起動の設定は、画面の外でも変わるため、開くたびに画面を作り直す。
-  func prepare() {
-    guard let window else { return }
+  func open(display: (NSWindow) -> Void) {
+    guard let window = window as? EscapableWindow else { return }
+    if window.isVisible { return display(window) }
     window.contentViewController = NSHostingController(rootView: SettingsView(settings: settings, actions: actions))
     window.center()
     window.layoutIfNeeded()
-    (window as? EscapableWindow)?.keyNavigation.focusFirst()
+    display(window)
+    // macOS は、表示のときに数の入力欄へフォーカスを移す
+    window.keyNavigation.focusFirst()
   }
 }
 
