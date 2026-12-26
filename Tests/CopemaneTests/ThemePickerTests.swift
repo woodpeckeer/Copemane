@@ -455,7 +455,7 @@ import Testing
     try #require(NSAppearance(named: dark ? .darkAqua : .aqua))
   }
 
-  /// 縮図の中の点と、その点に重なる色
+  /// 色を調べる点と、下から順に重なる色
   private func samplePoints(_ theme: Theme) -> [(name: String, x: Int, y: Int, colors: [NSColor])] {
     let drawer = Palette.drawer
     let gray = NSColor(name: nil) { appearance in
