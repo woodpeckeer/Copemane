@@ -10,9 +10,9 @@ enum Dialog {
     _ = run(title, detail: detail, buttons: [L10n.text("common.ok")])
   }
 
-  /// `allowsQuit` は表示中の終了を許す。
-  static func confirm(_ title: String, detail: String = "", action: String, cancel: String = L10n.text("common.cancel"), allowsQuit: Bool = false) -> Bool {
-    run(title, detail: detail, buttons: [action, cancel], allowsQuit: allowsQuit) == 0
+  /// `allowsQuitWhileShown` が true なら、表示中もアプリを終了できる。
+  static func confirm(_ title: String, detail: String = "", action: String, cancel: String = L10n.text("common.cancel"), allowsQuitWhileShown: Bool = false) -> Bool {
+    run(title, detail: detail, buttons: [action, cancel], allowsQuitWhileShown: allowsQuitWhileShown) == 0
   }
 
   static func askAboutBrokenData(reason: String, isMissing: Bool, canRestore: Bool) -> BrokenDataChoice {
@@ -25,21 +25,21 @@ enum Dialog {
   }
 
   /// 押したボタンの番号を返す。
-  private static func run(_ title: String, detail: String, buttons: [String], allowsQuit: Bool = false) -> Int {
+  private static func run(_ title: String, detail: String, buttons: [String], allowsQuitWhileShown: Bool = false) -> Int {
     let alert = NSAlert()
     alert.messageText = title
     alert.informativeText = detail
     for button in buttons { alert.addButton(withTitle: button) }
     if buttons.count > 1 { alert.buttons.last?.keyEquivalent = "\u{1b}" }
-    if allowsQuit { alert.window.preventsApplicationTerminationWhenModal = false }
+    if allowsQuitWhileShown { alert.window.preventsApplicationTerminationWhenModal = false }
     NSApp.activate()
     return alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
   }
 }
 
-/// 取り込みに失敗したときの応じ方。
+/// 取り込みに失敗したときに出す文と、開くシステム設定の画面。
 struct ImportFailure: Equatable {
-  /// 開く設定画面。開かないときは nil。
+  /// 開くシステム設定の画面。開かないときは nil。
   let pane: PrivacyPane?
   let title: String
   let detail: String

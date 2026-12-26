@@ -7,7 +7,7 @@ enum PrivacyPane {
   var url: URL? {
     let anchor = switch self {
     case .pasteboard: "Privacy_Pasteboard"
-    // 「ファイルとフォルダ」の画面
+    // 名前は AppContainer だが、開くのは「ファイルとフォルダ」の画面
     case .filesAndFolders: "Privacy_AppContainer"
     }
     return URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?\(anchor)")

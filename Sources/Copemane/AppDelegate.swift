@@ -177,12 +177,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// macOS が許可を聞いている間に画面が止まらないよう、裏で読む。
   private func importFromMaccy() {
     guard let parts, !isImporting else { return }
-    // Task の中で立てると、表示中に押した分が後から走る。
+    // isImporting は Task の外で立てる。Task の中で立てると、ダイアログの表示中にもう一度選んだ読み込みが、閉じた後に走る。
     isImporting = true
     parts.panel.close()
     Task {
       defer { isImporting = false }
-      // 案内で再試行を選ぶ間は、読み込みを繰り返す。
+      // 案内で「再試行」が選ばれる限り、読み込みを繰り返す。
       while true {
         let result = await Task.detached { [store = parts.store] in
           Result { try MaccyImporter().importPins(into: store) }
@@ -194,10 +194,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .failure(let error):
           let failure = ImportMessage.failure(for: error)
           guard let pane = failure.pane else { return Dialog.show(failure.title, detail: failure.detail) }
-          // 設定ウインドウがシステム設定を隠さないよう閉じる。
+          // Copemane の設定ウインドウがシステム設定を隠さないよう閉じる。
           settingsWindow?.close()
           openPrivacySettings(pane)
-          guard Dialog.confirm(failure.title, detail: failure.detail, action: L10n.text("import.retry"), allowsQuit: true) else { return }
+          guard Dialog.confirm(failure.title, detail: failure.detail, action: L10n.text("import.retry"), allowsQuitWhileShown: true) else { return }
         }
       }
     }
