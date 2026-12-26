@@ -47,7 +47,7 @@ final class ThemeButton: NSButton {
     // 名前
     let name = NSAttributedString(string: title, attributes: [
       .font: NSFont.systemFont(ofSize: 11, weight: isSelected ? .semibold : .regular),
-      .foregroundColor: isSelected ? NSColor.labelColor : .secondaryLabelColor
+      .foregroundColor: NSColor.labelColor
     ])
     name.draw(at: NSPoint(x: bounds.midX - name.size().width / 2, y: 62))
   }
