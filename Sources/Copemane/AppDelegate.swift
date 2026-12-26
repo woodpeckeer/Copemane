@@ -174,10 +174,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   // MARK: - 取り込みと控え
 
-  /// 画面が止まらないよう、裏で読む。
+  /// macOS が許可を聞いている間に画面が止まらないよう、裏で読む。
   private func importFromMaccy() {
     guard let parts, !isImporting else { return }
-    // 画面の表示中は Task が進まないため先に立てる。
+    // Task の中で立てると、表示中に押した分が後から走る。
     isImporting = true
     parts.panel.close()
     Task {
