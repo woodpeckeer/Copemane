@@ -43,7 +43,7 @@ final class SettingsWindowController: NSWindowController {
     window.center()
     window.layoutIfNeeded()
     display(window)
-    // macOS は、表示のときに数の入力欄へフォーカスを移す
+    // macOS は、表示のときに数の入力欄へフォーカスを移すため、表示の後に置き直す。
     window.keyNavigation.focusFirst()
   }
 }

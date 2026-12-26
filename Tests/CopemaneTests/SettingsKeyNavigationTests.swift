@@ -105,7 +105,7 @@ extension AppEventTests {
 
     @Test func displayingTheWindowPutsTheFocusOnTheLoginSwitchOnlyWhenItOpens() async throws {
       try await onSettings(prepared: false) { screen in
-        func display(_ window: NSWindow) {
+        @MainActor func display(_ window: NSWindow) {
           window.alphaValue = 0
           window.setFrameOrigin(NSPoint(x: -3000, y: -3000))
           window.orderFrontRegardless()
