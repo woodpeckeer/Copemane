@@ -46,16 +46,16 @@ final class SettingsMenuButton: NSPopUpButton {
   }
 
   override func draw(_ dirtyRect: NSRect) {
-    // 行の中での縦のずれの補正
+    // SwiftUI のメニューの表示位置とのずれの補正
     let shift: CGFloat = pullsDown ? 0 : 0.5
     let text = NSAttributedString(string: shownTitle, attributes: [.font: textFont, .foregroundColor: NSColor.labelColor])
-    text.draw(at: NSPoint(x: 12, y: (bounds.height - text.size().height) / 2 + shift))
+    text.draw(at: NSPoint(x: 12 + shift, y: (bounds.height - text.size().height) / 2 + shift))
 
     let circle = NSRect(x: bounds.maxX - 23.5, y: (bounds.height - 20) / 2 + shift, width: 20, height: 20)
     (isHighlighted ? NSColor.systemFill : .secondarySystemFill).setFill()
     NSBezierPath(ovalIn: circle).fill()
 
-    let configuration = NSImage.SymbolConfiguration(pointSize: pullsDown ? 9 : 10, weight: .bold)
+    let configuration = NSImage.SymbolConfiguration(pointSize: pullsDown ? 8.5 : 10, weight: .bold)
     let name = pullsDown ? "chevron.down" : "chevron.up.chevron.down"
     if let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(configuration) {
       let size = image.size
@@ -65,7 +65,8 @@ final class SettingsMenuButton: NSPopUpButton {
         rect.fill(using: .sourceIn)
         return true
       }
-      tinted.draw(in: NSRect(x: circle.midX - size.width / 2, y: circle.midY - size.height / 2, width: size.width, height: size.height),
+      let center = NSPoint(x: circle.midX + 0.5 - shift, y: circle.midY - 0.5)
+      tinted.draw(in: NSRect(x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height),
                  from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
     }
   }
