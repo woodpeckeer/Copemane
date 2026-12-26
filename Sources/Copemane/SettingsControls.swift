@@ -46,7 +46,7 @@ final class SettingsMenuButton: NSPopUpButton {
   }
 
   override func draw(_ dirtyRect: NSRect) {
-    // SwiftUI のメニューの表示位置とのずれの補正
+    // SwiftUI との位置の差
     let shift: CGFloat = pullsDown ? 0 : 0.5
     let text = NSAttributedString(string: shownTitle, attributes: [.font: textFont, .foregroundColor: NSColor.labelColor])
     text.draw(at: NSPoint(x: 12 + shift, y: (bounds.height - text.size().height) / 2 + shift))

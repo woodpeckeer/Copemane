@@ -13,20 +13,22 @@ final class SettingsKeyNavigation {
 
   init(window: NSWindow) { self.window = window }
 
+  /// 開いた直後のフォーカス
+  ///
   /// ショートカットの欄は、フォーカスが入ると記録を始めるため飛ばす。
   func focusFirst() {
     guard let first = tabStops.first(where: { !($0 is KeyboardShortcuts.RecorderCocoa) }) else { return }
     focus(first)
   }
 
-  /// フォーカスが外れた後の Tab の起点
+  /// 次の Tab の起点の記録
   func rememberFocus() {
     guard let focused else { return }
     lastFocused = focused
     lastOrder = tabStops
   }
 
-  /// Tab での移動、Space での操作、矢印で開くメニュー
+  /// 移動と操作のキーの処理
   ///
   /// - Returns: キーを消費したら true
   func handle(_ event: NSEvent) -> Bool {
@@ -55,7 +57,7 @@ final class SettingsKeyNavigation {
   private static func controls(in view: NSView) -> [NSControl] {
     if view.isHidden { return [] }
     switch view {
-    // 配色の移り先は、選択中の縮図だけ
+    // 選択中の縮図
     case let button as ThemeButton: return button.state == .on ? [button] : []
     case let field as NSTextField: return field.isEditable ? [field] : []
     case let control as NSControl where control is NSButton || control is NSSwitch: return control.isEnabled ? [control] : []
@@ -76,7 +78,7 @@ final class SettingsKeyNavigation {
     let next = if let current = stops.firstIndex(where: { $0 === origin || ($0 is ThemeButton && origin is ThemeButton) }) {
       current + step
     } else if let lastFocused, let lost = lastOrder.firstIndex(of: lastFocused) {
-      // 消えた部品の後ろか前に残っている部品
+      // 消えた部品の隣
       step > 0
         ? stops.firstIndex { lastOrder[lost...].contains($0) } ?? 0
         : stops.lastIndex { lastOrder[..<lost].contains($0) } ?? -1

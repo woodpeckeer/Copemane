@@ -417,7 +417,7 @@ extension AppEventTests {
       }
     }
 
-    // MARK: - 描画の道具
+    // MARK: - 描画の補助関数
 
     private func canvas(_ width: Int, _ height: Int) throws -> NSBitmapImageRep {
       try #require(NSBitmapImageRep(

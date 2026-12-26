@@ -168,7 +168,7 @@ extension AppEventTests {
 
     @Test(arguments: [(false, "shortcut"), (true, "showFiles")])
     func tabWithNoEarlierFocusStartsFromAnEnd(backwards: Bool, expected: String) async throws {
-      // 最初のフォーカスが置かれていないウインドウ
+      // フォーカスの無いウインドウ
       try await onSettings(prepared: false) { screen in
         screen.window.makeFirstResponder(nil)
         try await wait()
@@ -321,7 +321,7 @@ extension AppEventTests {
       }
     }
 
-    // MARK: - 押す
+    // MARK: - 押す操作
 
     @Test func spaceTogglesASwitchOncePerPressAndSavesIt() async throws {
       try await onSettings { screen in
@@ -661,7 +661,7 @@ extension AppEventTests {
       }
     }
 
-    // MARK: - 道具
+    // MARK: - 補助関数
 
     static let backups = ["2026-01-02", "2026-03-04"].map { URL(filePath: "/nonexistent/copemane-\($0).json") }
 
@@ -792,7 +792,9 @@ private final class Screen {
     var calls = Calls() { didSet { changed(calls) } }
   }
 
-  /// 記録中の欄は、ほかのテストのキーを奪う
+  /// 記録の終了
+  ///
+  /// 記録中の欄は、ほかのテストのキーを奪う。
   func dismiss() async throws {
     if let observer { NotificationCenter.default.removeObserver(observer) }
     window.makeFirstResponder(nil)
@@ -854,7 +856,7 @@ private final class Screen {
     try #require(window.makeFirstResponder(try part(name)), "\(name) にフォーカスを置けない")
   }
 
-  /// 入力欄の中身を打ち直す
+  /// 入力欄の打ち直し
   func retype(_ text: String, into name: String) async throws -> NSTextView {
     try focus(name)
     let editor = try #require((try part(name) as? NSTextField)?.currentEditor() as? NSTextView)
@@ -874,7 +876,9 @@ private final class Screen {
       charactersIgnoringModifiers: key.characters(all), isARepeat: repeating, keyCode: key.code))
   }
 
-  /// AppKit は、画面に出ていないウインドウへキーを届けない
+  /// キーの送信
+  ///
+  /// AppKit は、画面に出ていないウインドウへキーを届けない。
   func press(_ key: SettingsKey, _ flags: NSEvent.ModifierFlags = [], repeating: Bool = false) async throws {
     let target = focusedView
     let isText = window.firstResponder is NSTextView
