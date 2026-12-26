@@ -65,6 +65,16 @@ In Settings, compare small previews to choose the window colors (Simple or Brown
 - Images up to 10 MB are kept. When history images exceed 500 MB in total, the oldest are removed. You can change the total in Settings
 - Saved images do not count toward the total and are never removed automatically
 
+## Import from Maccy
+
+Choose "Import from Maccy" in Settings to add your Maccy pins as saved items.
+
+Copemane needs Full Disk Access to read Maccy data. Without it, Copemane opens Files & Folders in System Settings and explains what to turn on. This is separate from the permission to read the clipboard that you use every day.
+
+- With Full Disk Access, Copemane can read almost all files, including other apps' data. Copemane uses it only to read Maccy pins and never connects to the network
+- You can turn Full Disk Access off after importing. The other features keep working
+- After you update an app signed with `SIGN_IDENTITY=-`, Full Disk Access may stay on but stop working. Turn it off and on again. If that does not help, remove Copemane with − in the list and add it again with +
+
 ## Privacy and data
 
 - Data stays in `~/Library/Application Support/Copemane/`. **It is not encrypted**
