@@ -165,19 +165,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private func openPrivacySettings(_ pane: PrivacyPane) {
     parts?.panel.close()
     guard let url = pane.url else {
-      return Self.log.error("設定画面の URL を作れない: \(String(describing: pane), privacy: .public)")
+      return Self.log.error("システム設定の画面の URL を作れない: \(String(describing: pane), privacy: .public)")
     }
     if !NSWorkspace.shared.open(url) {
-      Self.log.error("設定画面を開けない: \(String(describing: pane), privacy: .public)")
+      Self.log.error("システム設定の画面を開けない: \(String(describing: pane), privacy: .public)")
     }
   }
 
   // MARK: - 取り込みと控え
 
-  /// macOS が許可を聞いている間に画面が止まらないよう、裏で読む。
+  /// 読み込みと保存の間に画面が止まらないよう、裏で読む。
   private func importFromMaccy() {
     guard let parts, !isImporting else { return }
-    // ダイアログ中の二重押しを止めるため、Task の前に立てる。
+    // Task が走る前の二度押しも弾けるよう、ここで立てる。
     isImporting = true
     parts.panel.close()
     Task {
