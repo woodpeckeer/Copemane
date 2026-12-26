@@ -49,7 +49,7 @@ SIGN_IDENTITY=- scripts/build-app.sh && ditto build/Copemane.app /Applications/C
 
 ## 見た目
 
-設定で、窓の配色（シンプル、ブラウン）と明るさ（Mac に合わせる、ライト、ダーク）を選べる。配色の初期値は「シンプル」で、README の画像は「ブラウン」。
+設定で、窓の配色（シンプル、ブラウン）を縮図で見比べて選べる。明るさ（Mac に合わせる、ライト、ダーク）も選べる。配色の初期値は「シンプル」で、README の画像は「ブラウン」。
 
 ## 画像
 

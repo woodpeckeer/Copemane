@@ -90,8 +90,8 @@ struct SettingsView: View {
         if loginFailed { Text(L10n.text("settings.login.failed")).foregroundStyle(.red) }
       }
       Section(L10n.text("settings.window")) {
-        Picker(L10n.text("settings.theme"), selection: $settings.style.theme) {
-          ForEach(WindowStyle.Theme.allCases, id: \.self) { Text(L10n.text("settings.theme.\($0.rawValue)")) }
+        LabeledContent(L10n.text("settings.theme")) {
+          ThemePicker(theme: $settings.style.theme, appearance: settings.style.appearance)
         }
         Picker(L10n.text("settings.brightness"), selection: $settings.style.brightness) {
           ForEach(WindowStyle.Brightness.allCases, id: \.self) { Text(L10n.text("settings.brightness.\($0.rawValue)")) }
