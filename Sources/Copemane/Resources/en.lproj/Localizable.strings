@@ -107,9 +107,11 @@
 "import.unsupported" = "Skipped because they have no text: %@";
 "import.untitled" = "(No name)";
 "import.notFound" = "Maccy data was not found";
-"import.denied" = "No permission to read Maccy data. Try again and allow access when asked";
+"import.denied" = "No permission to read Maccy data";
+"import.denied.detail" = "In System Settings > Privacy & Security > Files & Folders, click the info button (ⓘ) for Copemane and turn on Full Disk Access. If it is already on, turn it off and on again.\nIf Copemane is not listed, click + below the list and add Copemane from the Applications folder.\n\nThen click Try Again. If it still can’t be read, quit and reopen Copemane, and choose Import from Maccy again.\n\nWith Full Disk Access, Copemane can read almost all files, including other apps’ data. Copemane uses it only to read Maccy pins and never connects to the network. You can turn it off after importing; the other features keep working.";
 "import.unreadable" = "Maccy data could not be read";
 "import.retry" = "Try Again";
+"import.permissionOff" = "If you turned on Full Disk Access, you can turn it off now";
 "broken.title" = "Your data can’t be opened";
 "broken.detail" = "Recording is stopped to protect your data. The original file has not been changed.\n\n%@";
 "broken.restore" = "Restore Backup";

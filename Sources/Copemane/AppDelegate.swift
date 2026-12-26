@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var statusItem: NSStatusItem?
   private var backupTimer: Timer?
   private var settingsWindow: SettingsWindowController?
+  private var isImporting = false
 
   private struct Parts {
     let store: Store
@@ -73,7 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     model.onOpenSettings = { [weak self] in self?.openSettings() }
     model.onQuit = { NSApp.terminate(nil) }
     model.onImport = { [weak self] in self?.importFromMaccy() }
-    model.onOpenPrivacySettings = { [weak self] in self?.openPrivacySettings() }
+    model.onOpenPrivacySettings = { [weak self] in self?.openPrivacySettings(.pasteboard) }
     monitor.onChange = { if panel.isOpen { model.reload() } }
     settings.onChange = { [weak self] in
       self?.updateStatusItem()
@@ -161,28 +162,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     window.show()
   }
 
-  private func openPrivacySettings() {
+  private func openPrivacySettings(_ pane: PrivacyPane) {
     parts?.panel.close()
-    guard let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Pasteboard") else { return }
-    NSWorkspace.shared.open(url)
+    guard let url = pane.url else {
+      return Self.log.error("設定画面の URL を作れない: \(String(describing: pane), privacy: .public)")
+    }
+    if !NSWorkspace.shared.open(url) {
+      Self.log.error("設定画面を開けない: \(String(describing: pane), privacy: .public)")
+    }
   }
 
   // MARK: - 取り込みと控え
 
-  /// macOS が許可を聞いている間に画面が止まらないよう、裏で読む。
+  /// 画面が止まらないよう、裏で読む。
   private func importFromMaccy() {
-    guard let parts else { return }
+    guard let parts, !isImporting else { return }
+    // 画面の表示中は Task が進まないため先に立てる。
+    isImporting = true
     parts.panel.close()
     Task {
-      let result = await Task.detached { [store = parts.store] in
-        Result { try MaccyImporter().importPins(into: store) }
-      }.value
-      parts.model.reload()
-      switch result {
-      case .success(let report): Dialog.show(ImportMessage.text(for: report))
-      case .failure(MaccyImportError.accessDenied):
-        if Dialog.confirm(L10n.text("import.denied"), action: L10n.text("import.retry")) { importFromMaccy() }
-      case .failure(let error): Dialog.show(ImportMessage.text(for: error))
+      defer { isImporting = false }
+      // 案内で再試行を選ぶ間は、読み込みを繰り返す。
+      while true {
+        let result = await Task.detached { [store = parts.store] in
+          Result { try MaccyImporter().importPins(into: store) }
+        }.value
+        parts.model.reload()
+        switch result {
+        case .success(let report):
+          return Dialog.show(ImportMessage.text(for: report))
+        case .failure(let error):
+          let failure = ImportMessage.failure(for: error)
+          guard let pane = failure.pane else { return Dialog.show(failure.title, detail: failure.detail) }
+          // 設定ウインドウがシステム設定を隠さないよう閉じる。
+          settingsWindow?.close()
+          openPrivacySettings(pane)
+          guard Dialog.confirm(failure.title, detail: failure.detail, action: L10n.text("import.retry"), allowsQuit: true) else { return }
+        }
       }
     }
   }

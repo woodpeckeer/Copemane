@@ -10,8 +10,9 @@ enum Dialog {
     _ = run(title, detail: detail, buttons: [L10n.text("common.ok")])
   }
 
-  static func confirm(_ title: String, detail: String = "", action: String, cancel: String = L10n.text("common.cancel")) -> Bool {
-    run(title, detail: detail, buttons: [action, cancel]) == 0
+  /// `allowsQuit` は表示中の終了を許す。
+  static func confirm(_ title: String, detail: String = "", action: String, cancel: String = L10n.text("common.cancel"), allowsQuit: Bool = false) -> Bool {
+    run(title, detail: detail, buttons: [action, cancel], allowsQuit: allowsQuit) == 0
   }
 
   static func askAboutBrokenData(reason: String, isMissing: Bool, canRestore: Bool) -> BrokenDataChoice {
@@ -24,12 +25,13 @@ enum Dialog {
   }
 
   /// 押したボタンの番号を返す。
-  private static func run(_ title: String, detail: String, buttons: [String]) -> Int {
+  private static func run(_ title: String, detail: String, buttons: [String], allowsQuit: Bool = false) -> Int {
     let alert = NSAlert()
     alert.messageText = title
     alert.informativeText = detail
     for button in buttons { alert.addButton(withTitle: button) }
     if buttons.count > 1 { alert.buttons.last?.keyEquivalent = "\u{1b}" }
+    if allowsQuit { alert.window.preventsApplicationTerminationWhenModal = false }
     NSApp.activate()
     return alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
   }
@@ -52,18 +54,18 @@ enum ImportMessage {
       let names = report.unsupported.map { $0.isEmpty ? L10n.text("import.untitled") : String($0.prefix(40)) }
       lines.append(L10n.text("import.unsupported", names.joined(separator: ", ")))
     }
+    lines.append(L10n.text("import.permissionOff"))
     return lines.joined(separator: "\n")
   }
 
-  static func text(for error: any Error) -> String {
-    switch error {
-    case MaccyImportError.notFound: L10n.text("import.notFound")
-    case MaccyImportError.accessDenied: L10n.text("import.denied")
-    default: L10n.text("import.unreadable")
-    }
-  }
-
   static func failure(for error: any Error) -> ImportFailure {
-    ImportFailure(pane: nil, title: "", detail: "")
+    switch error {
+    case MaccyImportError.accessDenied:
+      ImportFailure(pane: .filesAndFolders, title: L10n.text("import.denied"), detail: L10n.text("import.denied.detail"))
+    case MaccyImportError.notFound:
+      ImportFailure(pane: nil, title: L10n.text("import.notFound"), detail: "")
+    default:
+      ImportFailure(pane: nil, title: L10n.text("import.unreadable"), detail: "")
+    }
   }
 }
