@@ -57,7 +57,7 @@ Press `⌥V` to open the window, type to filter, choose with `↑` `↓`, and pr
 
 ## Look
 
-In Settings, choose the window colors (Simple or Brown) and the appearance (Match System, Light or Dark). The default is Simple; the pictures on this page show Brown.
+In Settings, compare small previews to choose the window colors (Simple or Brown), and set the appearance (Match System, Light or Dark). The default is Simple; the pictures on this page show Brown.
 
 ## Images
 
