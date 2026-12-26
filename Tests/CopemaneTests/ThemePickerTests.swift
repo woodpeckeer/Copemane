@@ -465,14 +465,20 @@ import Testing
     let isDrawer = theme == .drawer
     let sidebar = isDrawer ? drawer.sidebarBackground : gray
     let selection = isDrawer ? drawer.items.strongBackground : .selectedContentBackgroundColor
+    let window = isDrawer ? drawer.windowBackground : .windowBackgroundColor
+    let content = isDrawer ? drawer.contentBackground : .controlBackgroundColor
     return [
-      ("地", 40, 47, [isDrawer ? drawer.windowBackground : .windowBackgroundColor]),
+      ("地", 40, 47, [window]),
       ("左の一覧", 10, 37, [sidebar]),
-      ("一覧", 39, 33, [isDrawer ? drawer.contentBackground : .controlBackgroundColor]),
+      ("一覧", 39, 33, [content]),
       ("選択行", 72, 23, [selection]),
       ("検索欄", 30, 5, [isDrawer ? drawer.fieldBackground : .textBackgroundColor]),
       ("左の一覧の文字", 9, 24, [sidebar, isDrawer ? drawer.sidebar.text : .secondaryLabelColor]),
       ("選択行の文字", 30, 23, [selection, isDrawer ? drawer.items.strongText : .alternateSelectedControlTextColor]),
+      ("左の一覧の選択", 15, 15, [sidebar, isDrawer ? drawer.sidebar.weakBackground : .unemphasizedSelectedContentBackgroundColor]),
+      ("項目の文字", 30, 16, [content, isDrawer ? drawer.items.text : .labelColor]),
+      ("説明の文字", 55, 16, [content, isDrawer ? drawer.items.secondaryText : .secondaryLabelColor]),
+      ("並び順の枠", 67, 5, [window, isDrawer ? drawer.fieldBorder : .separatorColor]),
     ]
   }
 
@@ -621,6 +627,23 @@ import Testing
     #expect(abs(CGFloat(left + right + 1) / 2 - 42) <= 2)
   }
 
+  // MARK: - 名前の色
+
+  @Test(arguments: Theme.allCases, [false, true])
+  func writesBothNamesInTheLabelColor(theme: Theme, dark: Bool) throws {
+    let button = try button(theme, dark: dark)
+    let label = try swatch([.labelColor], under: try appearance(dark: dark))
+    for state in [NSControl.StateValue.off, .on] {
+      button.state = state
+      let bitmap = try render(button)
+      // 名前で最も濃い点
+      let painted = (62..<76).flatMap { y in (0..<84).compactMap { bitmap.colorAt(x: $0, y: y) } }
+      let darkest = try #require(painted.max { $0.alphaComponent < $1.alphaComponent })
+      #expect(abs(darkest.alphaComponent - label.alphaComponent) < 0.06, "state=\(state.rawValue)")
+      #expect(zip(parts(darkest), parts(label)).allSatisfy { abs($0 - $1) < 0.1 }, "state=\(state.rawValue)")
+    }
+  }
+
   // MARK: - 描き直し
 
   /// 操作の後の描画回数を返す count の受け渡し
@@ -683,6 +706,23 @@ import Testing
         for next in [other(than: theme), theme] {
           let draws = try count(button) { settings.style.theme = next }
           #expect(draws > 0, "\(button.theme) \(next)")
+        }
+      }
+    }
+  }
+
+  @Test(arguments: [false, true])
+  func redrawsWhenTheAppAppearanceChanges(startsDark: Bool) throws {
+    try withAppAppearance(dark: startsDark) {
+      let window = settingsWindow(settings())
+      let picker = try picker(in: window)
+      try countingDraws { count in
+        for button in picker.buttons {
+          for dark in [!startsDark, startsDark] {
+            let next = try appearance(dark: dark)
+            let draws = try count(button) { NSApp.appearance = next }
+            #expect(draws > 0, "\(button.theme) dark=\(dark)")
+          }
         }
       }
     }
