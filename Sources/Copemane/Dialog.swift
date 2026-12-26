@@ -37,9 +37,9 @@ enum Dialog {
   }
 }
 
-/// 取り込みの失敗時に出す文と開く画面
+/// 取り込みの失敗時の案内
 struct ImportFailure: Equatable {
-  /// 開くシステム設定の画面。nil なら開かず、再試行も出さない
+  /// 開く画面と再試行の有無
   let pane: PrivacyPane?
   let title: String
   let detail: String
