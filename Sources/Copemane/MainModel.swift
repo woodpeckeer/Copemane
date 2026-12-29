@@ -662,6 +662,8 @@ final class MainModel {
       return true
     } catch {
       lastFailure = error
+      // 別の所で消えた項目を、一覧に残さない。
+      reload()
       report(error)
       return false
     }
