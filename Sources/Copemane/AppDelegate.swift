@@ -205,8 +205,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   private func restore(_ file: URL) {
-    guard let parts, parts.model.finishEditing(), Dialog.confirm(L10n.text("restore.title", files.date(of: file)), detail: L10n.text("restore.detail"), action: L10n.text("restore.confirm"))
-    else { return }
+    guard let parts, parts.model.finishEditing() else { return }
+    let detail = RestoreMessage.detail(keepsCurrentData: (try? files.backup.keepsCurrentData(of: parts.store)) ?? false)
+    guard Dialog.confirm(L10n.text("restore.title", files.date(of: file)), detail: detail, action: L10n.text("restore.confirm")) else { return }
     do {
       let missing = try files.backup.restoreKeepingCurrent(file, into: parts.store)
       parts.model.forgetUndo()

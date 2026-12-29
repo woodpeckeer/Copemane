@@ -96,7 +96,8 @@
 "settings.backup.none" = "No backups yet";
 "settings.showFiles" = "Show Data in Finder";
 "restore.title" = "Restore the backup from %@?";
-"restore.detail" = "Saved items and groups will be replaced with the backup. Later changes will be lost. History is kept. Your current data stays available as “Data before the last restore”";
+"restore.detail" = "Saved items and groups will be replaced with the backup. Later changes will be lost. History is kept";
+"restore.detail.kept" = ". Your current data stays available as “Data before the last restore”";
 "restore.confirm" = "Restore";
 "restore.done" = "Backup restored";
 "restore.failed" = "The backup could not be read. Your current data is unchanged. Choose another backup";
