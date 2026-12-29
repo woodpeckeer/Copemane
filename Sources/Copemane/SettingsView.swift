@@ -77,6 +77,9 @@ final class EscapableWindow: NSWindow {
     super.resignKey()
   }
 
+  /// 入力中の値を確定しない終了
+  func closeDiscardingInput() { close() }
+
   /// 入力中の値を確定してから閉じる。
   override func close() {
     isClosing = true

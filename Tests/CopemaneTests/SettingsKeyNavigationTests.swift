@@ -747,6 +747,48 @@ extension AppEventTests {
       }
     }
 
+    @Test(arguments: [("limit", "5"), ("imageLimit", "10")], [false, true])
+    func closingWhileDiscardingInputKeepsTheSavedLimit(field: (name: String, typed: String), composing: Bool) async throws {
+      try await onSettings { screen in
+        try screen.fillHistory()
+        let before = try screen.historyIDs()
+        if composing { try await screen.compose(field.typed, into: field.name) } else { _ = try await screen.retype(field.typed, into: field.name) }
+        screen.window.closeDiscardingInput()
+        try await wait()
+        #expect(screen.closed == 1)
+        #expect(screen.limit(field.name) == Screen.initialLimit(field.name))
+        #expect(try screen.historyIDs() == before)
+        screen.controller.open { _ in }
+        try await wait()
+        #expect(try screen.text(of: field.name) == String(Screen.initialLimit(field.name)))
+      }
+    }
+
+    @Test(arguments: ["limit", "imageLimit"], FieldExit.allCases)
+    func aLimitTypedAfterAnAbandonedCompositionIsSavedOrCancelledAsUsual(name: String, exit: FieldExit) async throws {
+      try await onSettings { screen in
+        try screen.fillHistory()
+        let before = try screen.historyIDs()
+        let initial = Screen.initialLimit(name)
+        try await screen.compose(name == "limit" ? "5" : "10", into: name)
+        screen.window.resignKey()
+        try await wait()
+        screen.window.becomeKey()
+        try await wait()
+        _ = try await screen.retype("345", into: name)
+        switch exit {
+        case .return: try await screen.press(.return)
+        case .tab: try await screen.press(.tab)
+        case .close: screen.window.close()
+        case .escape: try await screen.press(.escape)
+        }
+        try await wait()
+        #expect(screen.limit(name) == (exit == .escape ? initial : 345))
+        if exit == .escape { #expect(try screen.text(of: name) == String(initial)) }
+        #expect(try screen.historyIDs() == before)
+      }
+    }
+
     // MARK: - Esc
 
     @Test(arguments: ["login", "theme:simple", "brightness", "universal", "remove#0", "add", "import", "restore", "showFiles", "none"])
