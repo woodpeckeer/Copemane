@@ -569,7 +569,7 @@ extension AppEventTests {
       }
     }
 
-    // MARK: - ウインドウの切り替えと終了
+    // MARK: - ウインドウの切り替え
 
     @Test(arguments: [("limit", "5"), ("imageLimit", "10")])
     func resigningKeyRevertsATypedLimitAndKeepsTheHistory(name: String, typed: String) async throws {
@@ -679,17 +679,16 @@ extension AppEventTests {
     func resigningKeyWhileClosingStillSavesTheTypedLimit(name: String) async throws {
       try await onSettings { screen in
         _ = try await screen.retype("345", into: name)
-        let window = screen.window
         var resigned = 0
         // 画面に出ているウインドウは、閉じる途中でキー入力の対象から外れる。
-        let observer = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: nil) { _ in
+        let observer = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: screen.window, queue: nil) { _ in
           MainActor.assumeIsolated {
             resigned += 1
-            window.resignKey()
+            screen.window.resignKey()
           }
         }
         defer { NotificationCenter.default.removeObserver(observer) }
-        window.close()
+        screen.window.close()
         try await wait()
         #expect(resigned == 1)
         #expect(screen.limit(name) == 345)
