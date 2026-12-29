@@ -102,8 +102,8 @@
 "restore.failed" = "The backup could not be read. Your current data is unchanged. Choose another backup";
 "common.cancel" = "Cancel";
 "common.ok" = "OK";
-"import.done" = "Imported %d items";
-"import.exists" = "%d items were already here";
+"import.done" = "Items imported: %d";
+"import.exists" = "Already here, not imported: %d";
 "import.unsupported" = "Skipped because they have no text: %@";
 "import.untitled" = "(No name)";
 "import.notFound" = "Maccy data was not found";
@@ -160,7 +160,7 @@
 "quit.discard" = "Quit Without Saving";
 "status.deletedMany" = "Deleted %d items. Press ⌘Z to undo";
 "status.movedMany" = "Moved %d items to “%@”. Press ⌘Z to undo";
-"status.historyLimit" = "History keeps up to %d items. Select fewer items";
+"status.historyLimit" = "The history limit is %d. Select fewer items";
 "status.historyImageLimit" = "History keeps up to %d MB of images. Select fewer items";
 "status.oneOnly" = "Select a single item to do this";
 "hint.many" = "%d selected　⏎ Copy all　⌘G Move　⌘⌫ Delete　esc Deselect";
@@ -175,7 +175,7 @@
 "settings.imageLimit" = "Total size of images in history (MB)";
 "status.imagesOneByOne" = "Copy images one at a time";
 "item.image.spoken" = "image, %d by %d pixels";
-"restore.missingImages" = "%d images could not be restored because their backup files are missing or damaged";
+"restore.missingImages" = "Images not restored: %d (backup file missing or damaged)";
 "group.list" = "Groups";
 "item.list" = "Items";
 "status.failed" = "Could not finish. Please try again";
