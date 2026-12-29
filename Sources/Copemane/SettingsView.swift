@@ -51,6 +51,7 @@ final class SettingsWindowController: NSWindowController {
 
 final class EscapableWindow: NSWindow {
   private(set) lazy var keyNavigation = SettingsKeyNavigation(window: self)
+  /// 閉じる途中か。確定を待つ値を、入力の途中と区別する。
   private(set) var isClosing = false
 
   override func cancelOperation(_ sender: Any?) { performClose(sender) }
@@ -64,12 +65,16 @@ final class EscapableWindow: NSWindow {
 
   /// 入力中の値を確定してから閉じる。
   override func close() {
+    isClosing = true
+    defer { isClosing = false }
     makeFirstResponder(nil)
     super.close()
   }
 }
 
 /// 上限の入力欄。入力を終えたときに反映する。
+///
+/// 上限を減らすと履歴が消えるため、入力の途中でほかのウインドウへ移ったときは、元の値に戻す。
 private struct LimitField: View {
   let title: String
   @Binding var value: Int
@@ -83,6 +88,9 @@ private struct LimitField: View {
       .onAppear { typed = value }
       .onSubmit(apply)
       .onChange(of: isFocused) { if !isFocused { apply() } }
+      .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) {
+        if let window = $0.object as? EscapableWindow, !window.isClosing { typed = value }
+      }
       .onExitCommand {
         typed = value
         isFocused = false
