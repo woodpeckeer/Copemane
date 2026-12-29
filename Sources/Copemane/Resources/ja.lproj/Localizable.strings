@@ -94,6 +94,7 @@
 "settings.import" = "Maccy から読み込む";
 "settings.restore" = "バックアップから復元…";
 "settings.backup.none" = "バックアップはまだありません";
+"settings.backup.failed" = "自動バックアップを作成できませんでした。Mac の空き容量と、保存場所のアクセス権を確認してください";
 "settings.showFiles" = "保存場所を Finder に表示";
 "restore.title" = "「%@」の状態に復元しますか？";
 "restore.detail" = "登録した項目とグループが、バックアップの内容に置き換わります。バックアップ後の変更は失われます。履歴は残ります。";

@@ -94,6 +94,7 @@
 "settings.import" = "Import from Maccy";
 "settings.restore" = "Restore Backup…";
 "settings.backup.none" = "No backups yet";
+"settings.backup.failed" = "Could not back up automatically. Check free disk space and permissions for the data folder";
 "settings.showFiles" = "Show Data in Finder";
 "restore.title" = "Restore the backup from %@?";
 "restore.detail" = "Saved items and groups will be replaced with the backup. Later changes will be lost. History is kept";

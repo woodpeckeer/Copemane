@@ -146,6 +146,7 @@ struct SettingsView: View {
       Section(L10n.text("settings.data")) {
         PushButton(title: L10n.text("settings.import"), action: actions.importFromMaccy)
         backupMenu
+        if actions.backupFailed() { Text(L10n.text("settings.backup.failed")).foregroundStyle(.red) }
         PushButton(title: L10n.text("settings.showFiles"), action: actions.showFiles)
       }
     }
