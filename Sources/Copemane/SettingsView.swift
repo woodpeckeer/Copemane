@@ -57,7 +57,7 @@ final class SettingsWindowController: NSWindowController {
 
 final class EscapableWindow: NSWindow {
   private(set) lazy var keyNavigation = SettingsKeyNavigation(window: self)
-  /// 閉じる途中か。確定を待つ値を、入力の途中と区別する。
+  /// 閉じる途中か。閉じる途中は、キー入力の対象から外れても、入力中の値を元に戻さない。
   private(set) var isClosing = false
 
   override func cancelOperation(_ sender: Any?) { performClose(sender) }
@@ -67,6 +67,14 @@ final class EscapableWindow: NSWindow {
     let isAccepted = super.makeFirstResponder(responder)
     keyNavigation.rememberFocus()
     return isAccepted
+  }
+
+  /// 日本語入力の変換中の文字は、欄の値に反映されていないため、値を戻しても消えない。編集ごと取り消す。
+  override func resignKey() {
+    if !isClosing, let editor = firstResponder as? NSTextView, editor.hasMarkedText() {
+      (editor.delegate as? NSTextField)?.abortEditing()
+    }
+    super.resignKey()
   }
 
   /// 入力中の値を確定してから閉じる。
