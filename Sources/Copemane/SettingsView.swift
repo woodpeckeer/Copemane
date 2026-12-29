@@ -10,6 +10,7 @@ struct SettingsActions {
   let backups: () -> [URL]
   let restore: (URL) -> Void
   let showFiles: () -> Void
+  var backupFailed: () -> Bool = { false }
 }
 
 @MainActor
@@ -50,6 +51,7 @@ final class SettingsWindowController: NSWindowController {
 
 final class EscapableWindow: NSWindow {
   private(set) lazy var keyNavigation = SettingsKeyNavigation(window: self)
+  private(set) var isClosing = false
 
   override func cancelOperation(_ sender: Any?) { performClose(sender) }
 

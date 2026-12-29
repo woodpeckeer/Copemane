@@ -626,6 +626,54 @@ import Testing
     #expect(try store.rows(in: .history, query: "").map(\.preview) == ["コピーした文字"])
   }
 
+  // MARK: - 操作の失敗
+
+  @Test(arguments: [false, true])
+  func deletingOrMovingAnItemRemovedElsewhereRefreshesTheList(moves: Bool) throws {
+    model.perform(.selectNext)
+    let gone = try #require(model.selectedRow).id
+    try store.delete([gone])
+    if moves { model.move(rowIDs: [gone], to: ItemGroup.ungroupedID) } else { model.perform(.deleteSelection) }
+    #expect(model.status == MainModel.Status(text: L10n.text("status.failed"), isError: true))
+    #expect(names == ["一", "三", "分類なし"])
+    #expect(model.selectedRow?.name == "一")
+  }
+
+  @Test func deletingASelectionPartlyRemovedElsewhereKeepsTheRestSelected() throws {
+    model.perform(.extendNext)
+    let kept = model.rows[0].id, gone = model.rows[1].id
+    try store.delete([gone])
+    model.perform(.deleteSelection)
+    #expect(model.status == MainModel.Status(text: L10n.text("status.failed"), isError: true))
+    #expect(try store.item(kept) != nil)
+    #expect(names == ["一", "三", "分類なし"])
+    #expect(model.selectedIDs == [kept])
+  }
+
+  @Test func aFailedSaveKeepsTheListUntilTheEditIsCancelled() throws {
+    let edited = try #require(model.selectedRow).id
+    let other = model.rows[2].id
+    model.perform(.editName)
+    model.draftName = "保存できない名前"
+    try store.delete([edited, other])
+    model.perform(.commitEdit)
+    #expect(model.status == MainModel.Status(text: L10n.text("status.saveFailed"), isError: true))
+    #expect(model.editing == .item(edited, .name))
+    #expect(model.draftName == "保存できない名前")
+    #expect(names == ["一", "二", "三", "分類なし"])
+    model.perform(.cancelEdit)
+    #expect(names == ["二", "分類なし"])
+  }
+
+  @Test func aFailureWithUnreadableDataIsReportedWithoutRepeating() throws {
+    var reports = 0
+    model.onStatusChange = { reports += 1 }
+    try store.close()
+    model.perform(.deleteSelection)
+    #expect(model.status == MainModel.Status(text: L10n.text("status.failed"), isError: true))
+    #expect((1...2).contains(reports))
+  }
+
   // MARK: - 並べ替え
 
   @Test func itemsMoveInsideAManualGroup() {

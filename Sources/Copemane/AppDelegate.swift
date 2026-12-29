@@ -107,6 +107,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
   }
 
+  /// 控えを作り、失敗したら false を返す。
+  static func backUp(_ backup: Backup, store: Store, now: Date) -> Bool { false }
+
   // MARK: - メニューバー
 
   private func makeStatusItem() {

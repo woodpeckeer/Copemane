@@ -47,6 +47,50 @@ private func table(_ language: String) throws -> [String: String] {
     }
   }
 
+  @Test(arguments: [
+    ("import.done", "Items imported: 1"),
+    ("import.exists", "Already here, not imported: 1"),
+    ("restore.missingImages", "Images not restored: 1 (backup file missing or damaged)"),
+    ("status.historyLimit", "The history limit is 1. Select fewer items"),
+  ])
+  func englishCountMessagesReadCorrectlyForOne(key: String, expected: String) throws {
+    #expect(String(format: try #require(try table("en")[key]), 1) == expected)
+  }
+
+  @Test(arguments: [
+    ("import.done", "1件を読み込みました"),
+    ("import.exists", "1件は、すでにあるため読み込みませんでした"),
+    ("restore.missingImages", "1件の画像は、バックアップのファイルがないか壊れているため復元できませんでした"),
+    ("status.historyLimit", "履歴に残せるのは1件までです。選択する項目を減らしてください"),
+  ])
+  func japaneseCountMessagesStayTheSame(key: String, expected: String) throws {
+    #expect(String(format: try #require(try table("ja")[key]), 1) == expected)
+  }
+
+  /// 2 つ目の文は、今のデータが残るときだけ続けて出す。
+  @Test(arguments: [
+    (
+      "ja",
+      "登録した項目とグループが、バックアップの内容に置き換わります。バックアップ後の変更は失われます。履歴は残ります。現在のデータは「前回の復元前のデータ」として残ります。",
+      "現在のデータは"
+    ),
+    (
+      "en",
+      "Saved items and groups will be replaced with the backup. Later changes will be lost. History is kept. Your current data stays available as “Data before the last restore”",
+      "Your current data"
+    ),
+  ])
+  func restoreConfirmationIsSplitBeforeTheSentenceAboutTheCurrentData(language: String, full: String, opening: String) throws {
+    let strings = try table(language)
+    let base = try #require(strings["restore.detail"])
+    let kept = try #require(strings["restore.detail.kept"])
+    #expect(!base.contains(opening))
+    #expect(kept.contains(opening))
+    #expect(full.hasPrefix(base))
+    #expect(full.hasSuffix(kept))
+    #expect(["", " ", ". "].contains(String(full.dropFirst(base.count).dropLast(kept.count))))
+  }
+
   @Test func unknownKeyIsReturnedAsIs() {
     #expect(L10n.text("no.such.key") == "no.such.key")
   }

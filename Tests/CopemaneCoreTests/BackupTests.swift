@@ -160,6 +160,47 @@ import Testing
     #expect(try Data(contentsOf: #require(backup.beforeRestore)) == earlier)
   }
 
+  enum CurrentData: CaseIterable {
+    case items, groupsAfterEarlierItems, groupsWithoutEarlierData, groupsAfterEarlierGroups, groupsAfterBrokenEarlierData, nothing
+
+    var isKept: Bool { self != .groupsAfterEarlierItems && self != .nothing }
+  }
+
+  @Test(arguments: CurrentData.allCases)
+  func currentDataIsKeptExactlyWhenReportedSo(data: CurrentData) throws {
+    try fill(store)
+    let file = try #require(try backup.runIfNeeded(store: store, now: start))
+    let current = try Store.inMemory()
+    switch data {
+    case .items:
+      _ = try current.addItem(name: "今の項目", body: "今の中身", to: ItemGroup.ungroupedID, now: start)
+    case .groupsAfterEarlierItems:
+      try backup.restoreKeepingCurrent(file, into: store)
+    case .groupsAfterEarlierGroups:
+      let earlier = try Store.inMemory()
+      _ = try earlier.addGroup(name: "前のグループ", icon: "tray")
+      try backup.restoreKeepingCurrent(file, into: earlier)
+    case .groupsAfterBrokenEarlierData:
+      try Data("{".utf8).write(to: folder.appending(path: "before-restore.json"))
+    case .groupsWithoutEarlierData, .nothing:
+      break
+    }
+    if data != .items, data != .nothing { _ = try current.addGroup(name: "今のグループ", icon: "tray") }
+    let before = try summary(current)
+
+    let reported = try backup.keepsCurrentData(of: current)
+    try backup.restoreKeepingCurrent(file, into: current)
+
+    var isKept = false
+    if let saved = backup.beforeRestore {
+      let restored = try Store.inMemory()
+      try backup.restore(saved, into: restored)
+      isKept = try summary(restored) == before
+    }
+    #expect(isKept == data.isKept)
+    #expect(reported == data.isKept)
+  }
+
   @Test func restoredItemsLeaveHistory() throws {
     try fill(store)
     let file = try #require(try backup.runIfNeeded(store: store, now: start))

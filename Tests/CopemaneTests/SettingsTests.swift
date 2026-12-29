@@ -155,6 +155,57 @@ import Testing
   }
   private func wait() { RunLoop.main.run(until: .now + 0.2) }
 
+  @Test(arguments: [false, true])
+  func aFailedAutomaticBackupIsShownUntilTheScreenIsReopenedAfterASuccess(hasBackups: Bool) throws {
+    // 控えの日付を出すときに、実際の保存場所を調べさせないため
+    UserDefaults.standard.register(defaults: ["dataFolder": FileManager.default.temporaryDirectory.appending(path: UUID().uuidString).path])
+    final class Result { var failed = true }
+    let result = Result()
+    let backups = hasBackups ? [URL(filePath: "/nonexistent/copemane-2026-01-02.json")] : []
+    let actions = SettingsActions(
+      importFromMaccy: {}, backups: { backups }, restore: { _ in }, showFiles: {}, backupFailed: { result.failed })
+    let controller = SettingsWindowController(settings: settings(), actions: actions)
+    let window = try #require(controller.window)
+    // SwiftUI の Text は、アクセシビリティを使うアプリがあるときだけ読み取れる。
+    setEnhancedUserInterface(true)
+    defer { setEnhancedUserInterface(false) }
+    let message = L10n.text("settings.backup.none") == "バックアップはまだありません"
+      ? "自動バックアップを作成できませんでした。Mac の空き容量と、保存場所のアクセス権を確認してください"
+      : "Could not back up automatically. Check free disk space and permissions for the data folder"
+
+    for failed in [true, false] {
+      result.failed = failed
+      controller.open { _ in }
+      wait()
+      let shown = spokenTexts(try #require(window.contentView))
+      // 読み方が画面の文に届いていることの確認
+      if !hasBackups { try #require(shown.contains(L10n.text("settings.backup.none"))) }
+      try #require(shown.contains(L10n.text("settings.universal")))
+      #expect(shown.contains(message) == failed, "失敗: \(failed)")
+      window.close()
+      wait()
+    }
+  }
+
+  /// このテストのプロセスの中だけの切り替えで、Mac の設定は変わらない。
+  private func setEnhancedUserInterface(_ isOn: Bool) {
+    _ = NSApplication.shared.perform(
+      NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: isOn as NSNumber, with: "AXEnhancedUserInterface" as NSString)
+  }
+
+  /// 画面の中の、読み上げられる文
+  ///
+  /// SwiftUI の要素は NSAccessibilityProtocol に準拠しないため、セレクタで読む。
+  private func spokenTexts(_ element: Any) -> [String] {
+    guard let element = element as? NSObject else { return [] }
+    func value(_ name: String) -> Any? {
+      let selector = NSSelectorFromString(name)
+      return element.responds(to: selector) ? element.perform(selector)?.takeUnretainedValue() : nil
+    }
+    let own = ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"].compactMap { value($0) as? String }
+    return own + (value("accessibilityChildren") as? [Any] ?? []).flatMap(spokenTexts)
+  }
+
   @Test func secondInstanceCannotTakeTheLock() throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
