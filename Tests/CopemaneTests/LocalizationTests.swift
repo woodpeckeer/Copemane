@@ -67,7 +67,7 @@ private func table(_ language: String) throws -> [String: String] {
     #expect(String(format: try #require(try table("ja")[key]), 1) == expected)
   }
 
-  /// 2 つ目の文は、今のデータが残るときだけ続けて出す。
+  /// restore.detail.kept の文は、今のデータが残るときだけ restore.detail に続けて出す。
   @Test(arguments: [
     (
       "ja",
@@ -86,9 +86,7 @@ private func table(_ language: String) throws -> [String: String] {
     let kept = try #require(strings["restore.detail.kept"])
     #expect(!base.contains(opening))
     #expect(kept.contains(opening))
-    #expect(full.hasPrefix(base))
-    #expect(full.hasSuffix(kept))
-    #expect(["", " ", ". "].contains(String(full.dropFirst(base.count).dropLast(kept.count))))
+    #expect(base + kept == full)
   }
 
   @Test func unknownKeyIsReturnedAsIs() {

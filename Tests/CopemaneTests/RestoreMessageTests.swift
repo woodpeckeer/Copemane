@@ -3,7 +3,7 @@ import Testing
 
 @MainActor
 @Suite struct RestoreMessageTests {
-  /// テストを動かしている言語の文
+  /// ja と en のうち、テストの実行時に L10n.text が返す言語の文
   private func expected(ja: String, en: String) -> String {
     L10n.text("settings.backup.none") == "バックアップはまだありません" ? ja : en
   }

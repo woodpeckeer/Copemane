@@ -13,6 +13,12 @@ struct SettingsActions {
   var backupFailed: () -> Bool = { false }
 }
 
+/// 最後の自動の控えを作れなかったか。
+@MainActor
+final class BackupStatus {
+  var failed = false
+}
+
 @MainActor
 final class SettingsWindowController: NSWindowController {
   private let settings: AppSettings

@@ -65,7 +65,7 @@ import Testing
   @Test func theAddButtonIsSpokenAsNewItem() throws {
     func descendants(_ view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + descendants($0) } }
     let button = try #require(descendants(controller.view).first { ($0 as? NSButton)?.toolTip == L10n.text("action.newItem") })
-    // 読み上げられるのはボタンではなく cell のため、VoiceOver がたどる要素から読む。
+    // 読み上げられるのはボタンではなく内部の NSButtonCell のため、VoiceOver がたどる要素から読む。
     let elements = NSAccessibility.unignoredChildren(from: [button]).compactMap { $0 as? any NSAccessibilityProtocol }
     let spoken = elements.compactMap { $0.accessibilityLabel() ?? $0.accessibilityTitle() }.joined(separator: " ")
     #expect(spoken == L10n.text("action.newItem"))

@@ -675,12 +675,12 @@ extension AppEventTests {
       }
     }
 
-    @Test(arguments: ["limit", "imageLimit"])
-    func resigningKeyWhileClosingStillSavesTheTypedLimit(name: String) async throws {
+    @Test(arguments: ["limit", "imageLimit"], [false, true])
+    func resigningKeyWhileClosingStillSavesTheTypedLimit(name: String, composing: Bool) async throws {
       try await onSettings { screen in
-        _ = try await screen.retype("345", into: name)
+        if composing { try await screen.compose("345", into: name) } else { _ = try await screen.retype("345", into: name) }
         var resigned = 0
-        // 画面に出ているウインドウは、閉じる途中でキー入力の対象から外れる。
+        // 画面に出ないテストのウインドウでは、実物が閉じる途中に呼ぶ resignKey() をテストが呼ぶ。
         let observer = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: screen.window, queue: nil) { _ in
           MainActor.assumeIsolated {
             resigned += 1
@@ -712,6 +712,38 @@ extension AppEventTests {
         #expect(screen.limit(name) == 345)
         #expect(try screen.historyIDs() == before)
         #expect(try screen.text(of: name) == "345")
+      }
+    }
+
+    @Test(arguments: [("limit", "5"), ("imageLimit", "10")])
+    func closingAfterResigningKeyDiscardsALimitStillBeingComposed(name: String, typed: String) async throws {
+      try await onSettings { screen in
+        try screen.fillHistory()
+        let before = try screen.historyIDs()
+        try await screen.compose(typed, into: name)
+        screen.window.resignKey()
+        try await wait()
+        screen.window.close()
+        try await wait()
+        #expect(screen.limit(name) == Screen.initialLimit(name))
+        #expect(try screen.historyIDs() == before)
+      }
+    }
+
+    @Test(arguments: [("limit", "5"), ("imageLimit", "10")])
+    func leavingAFieldAfterReturningDiscardsALimitStillBeingComposed(name: String, typed: String) async throws {
+      try await onSettings { screen in
+        try screen.fillHistory()
+        let before = try screen.historyIDs()
+        try await screen.compose(typed, into: name)
+        screen.window.resignKey()
+        try await wait()
+        screen.window.becomeKey()
+        try await wait()
+        try await screen.press(.tab)
+        #expect(screen.limit(name) == Screen.initialLimit(name))
+        #expect(try screen.historyIDs() == before)
+        #expect(try screen.text(of: name) == String(Screen.initialLimit(name)))
       }
     }
 
@@ -893,7 +925,7 @@ enum SettingsKey {
   }
 }
 
-/// 打った数の欄を離れる操作
+/// 上限の欄に数を打った後の、確定か取り消しの操作
 enum FieldExit: CaseIterable { case `return`, tab, close, escape }
 
 struct Calls: Equatable, Sendable {
@@ -1024,6 +1056,8 @@ private final class Screen {
   func text(of name: String) throws -> String { try #require(try part(name) as? NSTextField).stringValue }
 
   /// 架空の履歴
+  ///
+  /// 画像は合計 18 MB で、画像の上限を下限の 10 MB まで下げると消える画像が出る。
   func fillHistory() throws {
     for i in 0..<20 { try store.addItem(name: "", body: "架空の文字 \(i)", to: ItemGroup.unregisteredID, now: .now + Double(i)) }
     for i in 0..<3 {
@@ -1033,6 +1067,16 @@ private final class Screen {
   }
 
   func historyIDs() throws -> [Int64] { try store.rows(in: .history, query: "").map(\.id) }
+
+  /// 日本語入力の変換中にする打ち直し
+  func compose(_ text: String, into name: String) async throws {
+    try focus(name)
+    let editor = try #require((try part(name) as? NSTextField)?.currentEditor() as? NSTextView)
+    editor.selectAll(nil)
+    editor.setMarkedText(text, selectedRange: NSRange(location: text.utf16.count, length: 0), replacementRange: editor.selectedRange())
+    try await wait()
+    try #require(editor.hasMarkedText(), "変換中にならない")
+  }
 
   // MARK: キー
 

@@ -23,7 +23,7 @@ import Testing
 
   @Test func anUnwritablePlaceFailsAndTheNextRunSucceedsOnceItIsWritable() throws {
     try addItem()
-    // フォルダと同じ名前のファイルがあると、控えを書けない。
+    // 控えの保存先と同じ名前のファイルがあると、控えを書けない。
     try Data().write(to: directory)
     #expect(!AppDelegate.backUp(backup, store: store, now: now))
     try FileManager.default.removeItem(at: directory)
