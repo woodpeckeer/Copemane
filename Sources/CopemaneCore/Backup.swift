@@ -121,7 +121,7 @@ public struct Backup: Sendable {
     return try Self.replace(with: contents, imagesIn: Self.imageFolder(beside: file), in: store)
   }
 
-  /// グループだけのデータでは、前に残した項目を上書きしない。
+  /// 空のデータは残さない。グループだけのデータは、前回の復元の前に残した項目があれば、上書きしない。
   private func keeps(_ current: Contents) -> Bool {
     if !current.items.isEmpty { return true }
     let hasEarlierItems = beforeRestore.flatMap { try? Self.decode($0) }?.items.isEmpty == false

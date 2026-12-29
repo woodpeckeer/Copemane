@@ -99,7 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     backupStatus.failed = !Self.backUp(files.backup, store: store, now: .now)
   }
 
-  /// 控えを作り、失敗したら false を返す。作る必要が無いときは true を返す。
+  /// 今日の控えが無ければ作る。作れなかったときだけ false を返し、不要な画像を消せなくても true を返す。
   static func backUp(_ backup: Backup, store: Store, now: Date) -> Bool {
     do {
       guard try backup.runIfNeeded(store: store, now: now) != nil else { return true }
