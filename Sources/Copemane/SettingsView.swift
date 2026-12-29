@@ -42,7 +42,6 @@ final class SettingsWindowController: NSWindowController {
     }
   }
 
-  /// 入力中の値を確定せずに閉じる。
   func closeDiscardingInput() { (window as? EscapableWindow)?.closeDiscardingInput() }
 
   /// 控えの一覧とログイン時の起動の設定は、画面の外でも変わるため、開くたびに画面を作り直す。
@@ -60,8 +59,8 @@ final class SettingsWindowController: NSWindowController {
 
 final class EscapableWindow: NSWindow {
   private(set) lazy var keyNavigation = SettingsKeyNavigation(window: self)
-  /// 入力中の値を元に戻すときの通知。
-  static let didDiscardInput = Notification.Name("EscapableWindow.didDiscardInput")
+  /// 欄が、入力中の値を元に戻す合図。
+  static let willDiscardInput = Notification.Name("EscapableWindow.willDiscardInput")
   /// 閉じる途中か。閉じる途中は、キー入力の対象から外れても、入力中の値を元に戻さない。
   private var isClosing = false
 
@@ -76,16 +75,15 @@ final class EscapableWindow: NSWindow {
 
   override func resignKey() {
     if !isClosing {
-      NotificationCenter.default.post(name: Self.didDiscardInput, object: self)
+      NotificationCenter.default.post(name: Self.willDiscardInput, object: self)
       // 変換中の文字は欄の値に反映されていないため、値を戻しても消えない。
       if (firstResponder as? NSTextView)?.hasMarkedText() == true { abortEditing() }
     }
     super.resignKey()
   }
 
-  /// 入力中の値を確定せずに閉じる。
   func closeDiscardingInput() {
-    NotificationCenter.default.post(name: Self.didDiscardInput, object: self)
+    NotificationCenter.default.post(name: Self.willDiscardInput, object: self)
     abortEditing()
     close()
   }
@@ -105,7 +103,7 @@ final class EscapableWindow: NSWindow {
 
 /// 上限の入力欄。入力を終えたときに反映する。
 ///
-/// 上限を減らすと履歴が消えるため、入力の途中でほかのウインドウへ移ったときは、元の値に戻す。
+/// 上限を減らすと履歴が消えるため、入力の途中でほかのウインドウへ移るか、アプリの側から画面を閉じたときは、元の値に戻す。
 private struct LimitField: View {
   let title: String
   @Binding var value: Int
@@ -119,7 +117,7 @@ private struct LimitField: View {
       .onAppear { typed = value }
       .onSubmit(apply)
       .onChange(of: isFocused) { if !isFocused { apply() } }
-      .onReceive(NotificationCenter.default.publisher(for: EscapableWindow.didDiscardInput)) { _ in typed = value }
+      .onReceive(NotificationCenter.default.publisher(for: EscapableWindow.willDiscardInput)) { _ in typed = value }
       .onExitCommand {
         typed = value
         isFocused = false
