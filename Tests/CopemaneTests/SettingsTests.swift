@@ -157,13 +157,13 @@ import Testing
 
   @Test(arguments: [false, true])
   func aFailedAutomaticBackupIsShownUntilTheScreenIsReopenedAfterASuccess(hasBackups: Bool) throws {
-    // 控えの日付を出すときに、実際の保存場所を調べさせないため
+    // 実際の保存場所を調べさせないため
     UserDefaults.standard.register(defaults: ["dataFolder": FileManager.default.temporaryDirectory.appending(path: UUID().uuidString).path])
-    final class Result { var failed = true }
-    let result = Result()
+    final class LastBackup { var failed = true }
+    let last = LastBackup()
     let backups = hasBackups ? [URL(filePath: "/nonexistent/copemane-2026-01-02.json")] : []
     let actions = SettingsActions(
-      importFromMaccy: {}, backups: { backups }, restore: { _ in }, showFiles: {}, backupFailed: { result.failed })
+      importFromMaccy: {}, backups: { backups }, restore: { _ in }, showFiles: {}, backupFailed: { last.failed })
     let controller = SettingsWindowController(settings: settings(), actions: actions)
     let window = try #require(controller.window)
     // SwiftUI の Text は、アクセシビリティを使うアプリがあるときだけ読み取れる。
@@ -174,7 +174,7 @@ import Testing
       : "Could not back up automatically. Check free disk space and permissions for the data folder"
 
     for failed in [true, false] {
-      result.failed = failed
+      last.failed = failed
       controller.open { _ in }
       wait()
       let shown = spokenTexts(try #require(window.contentView))

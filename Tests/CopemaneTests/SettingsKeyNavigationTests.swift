@@ -569,7 +569,7 @@ extension AppEventTests {
       }
     }
 
-    // MARK: - 裏に回ったウインドウと閉じる途中
+    // MARK: - ウインドウの切り替えと終了
 
     @Test(arguments: [("limit", "5"), ("imageLimit", "10")])
     func resigningKeyRevertsATypedLimitAndKeepsTheHistory(name: String, typed: String) async throws {
@@ -585,8 +585,8 @@ extension AppEventTests {
       }
     }
 
-    @Test(arguments: ["limit", "imageLimit"], Confirmation.allCases)
-    func aLimitTypedAfterReturningToTheWindowIsSavedOrCancelledAsUsual(name: String, confirmation: Confirmation) async throws {
+    @Test(arguments: ["limit", "imageLimit"], FieldExit.allCases)
+    func aLimitTypedAfterReturningToTheWindowIsSavedOrCancelledAsUsual(name: String, exit: FieldExit) async throws {
       try await onSettings { screen in
         try screen.fillHistory()
         let before = try screen.historyIDs()
@@ -601,15 +601,15 @@ extension AppEventTests {
           #expect(try screen.text(of: name) == String(initial), "\(trip) 回目")
         }
         _ = try await screen.retype("345", into: name)
-        switch confirmation {
+        switch exit {
         case .return: try await screen.press(.return)
         case .tab: try await screen.press(.tab)
         case .close: screen.window.close()
         case .escape: try await screen.press(.escape)
         }
         try await wait()
-        #expect(screen.limit(name) == (confirmation == .escape ? initial : 345))
-        if confirmation == .escape { #expect(try screen.text(of: name) == String(initial)) }
+        #expect(screen.limit(name) == (exit == .escape ? initial : 345))
+        if exit == .escape { #expect(try screen.text(of: name) == String(initial)) }
         #expect(try screen.historyIDs() == before)
       }
     }
@@ -664,12 +664,12 @@ extension AppEventTests {
       }
     }
 
-    @Test(arguments: ["limit", "imageLimit"], [Confirmation.return, .close])
-    func returnOrClosingSavesTheTypedLimit(name: String, confirmation: Confirmation) async throws {
+    @Test(arguments: ["limit", "imageLimit"], [FieldExit.return, .close])
+    func returnOrClosingSavesTheTypedLimit(name: String, exit: FieldExit) async throws {
       try await onSettings { screen in
         _ = try await screen.retype("345", into: name)
         #expect(screen.limit(name) == Screen.initialLimit(name))
-        if confirmation == .close { screen.window.close() } else { try await screen.press(.return) }
+        if exit == .close { screen.window.close() } else { try await screen.press(.return) }
         try await wait()
         #expect(screen.limit(name) == 345)
       }
@@ -894,8 +894,8 @@ enum SettingsKey {
   }
 }
 
-/// 打った数の扱いを決める操作
-enum Confirmation: CaseIterable { case `return`, tab, close, escape }
+/// 打った数の欄を離れる操作
+enum FieldExit: CaseIterable { case `return`, tab, close, escape }
 
 struct Calls: Equatable, Sendable {
   var imports = 0
@@ -1024,7 +1024,7 @@ private final class Screen {
 
   func text(of name: String) throws -> String { try #require(try part(name) as? NSTextField).stringValue }
 
-  /// 文字 20 件と、6 MB の画像 3 枚
+  /// 架空の履歴
   func fillHistory() throws {
     for i in 0..<20 { try store.addItem(name: "", body: "架空の文字 \(i)", to: ItemGroup.unregisteredID, now: .now + Double(i)) }
     for i in 0..<3 {
