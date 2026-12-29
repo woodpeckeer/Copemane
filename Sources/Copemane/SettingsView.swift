@@ -42,6 +42,9 @@ final class SettingsWindowController: NSWindowController {
     }
   }
 
+  /// 入力中の値を確定せずに閉じる。
+  func closeDiscardingInput() { (window as? EscapableWindow)?.closeDiscardingInput() }
+
   /// 控えの一覧とログイン時の起動の設定は、画面の外でも変わるため、開くたびに画面を作り直す。
   func open(display: (NSWindow) -> Void) {
     guard let window = window as? EscapableWindow else { return }
@@ -57,8 +60,10 @@ final class SettingsWindowController: NSWindowController {
 
 final class EscapableWindow: NSWindow {
   private(set) lazy var keyNavigation = SettingsKeyNavigation(window: self)
+  /// 入力中の値を元に戻すときの通知。
+  static let didDiscardInput = Notification.Name("EscapableWindow.didDiscardInput")
   /// 閉じる途中か。閉じる途中は、キー入力の対象から外れても、入力中の値を元に戻さない。
-  private(set) var isClosing = false
+  private var isClosing = false
 
   override func cancelOperation(_ sender: Any?) { performClose(sender) }
 
@@ -69,16 +74,25 @@ final class EscapableWindow: NSWindow {
     return isAccepted
   }
 
-  /// 日本語入力の変換中の文字は、欄の値に反映されていないため、値を戻しても消えない。編集ごと取り消す。
   override func resignKey() {
-    if !isClosing, let editor = firstResponder as? NSTextView, editor.hasMarkedText() {
-      (editor.delegate as? NSTextField)?.abortEditing()
+    if !isClosing {
+      NotificationCenter.default.post(name: Self.didDiscardInput, object: self)
+      // 変換中の文字は欄の値に反映されていないため、値を戻しても消えない。
+      if (firstResponder as? NSTextView)?.hasMarkedText() == true { abortEditing() }
     }
     super.resignKey()
   }
 
-  /// 入力中の値を確定しない終了
-  func closeDiscardingInput() { close() }
+  /// 入力中の値を確定せずに閉じる。
+  func closeDiscardingInput() {
+    NotificationCenter.default.post(name: Self.didDiscardInput, object: self)
+    abortEditing()
+    close()
+  }
+
+  private func abortEditing() {
+    ((firstResponder as? NSTextView)?.delegate as? NSTextField)?.abortEditing()
+  }
 
   /// 入力中の値を確定してから閉じる。
   override func close() {
@@ -105,9 +119,7 @@ private struct LimitField: View {
       .onAppear { typed = value }
       .onSubmit(apply)
       .onChange(of: isFocused) { if !isFocused { apply() } }
-      .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) {
-        if let window = $0.object as? EscapableWindow, !window.isClosing { typed = value }
-      }
+      .onReceive(NotificationCenter.default.publisher(for: EscapableWindow.didDiscardInput)) { _ in typed = value }
       .onExitCommand {
         typed = value
         isFocused = false

@@ -99,7 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     backupStatus.failed = !Self.backUp(files.backup, store: store, now: .now)
   }
 
-  /// 今日の控えが無ければ作る。作れなかったときだけ false を返し、不要な画像を消せなくても true を返す。
+  /// 今日の控えが無ければ作り、古い控えを消す。失敗したら false を返す。不要な画像を消せないだけなら true を返す。
   static func backUp(_ backup: Backup, store: Store, now: Date) -> Bool {
     do {
       guard try backup.runIfNeeded(store: store, now: now) != nil else { return true }
@@ -202,7 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           let failure = ImportMessage.failure(for: error)
           guard let pane = failure.pane else { return Dialog.show(failure.title, detail: failure.detail) }
           // 自分の設定ウインドウを閉じ、システム設定を見せる。
-          settingsWindow?.close()
+          settingsWindow?.closeDiscardingInput()
           openPrivacySettings(pane)
           guard Dialog.confirm(failure.title, detail: failure.detail, action: L10n.text("import.retry"), allowsQuitWhileShown: true) else { return }
         }
