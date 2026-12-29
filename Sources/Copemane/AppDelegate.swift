@@ -20,8 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var backupTimer: Timer?
   private var settingsWindow: SettingsWindowController?
   private var isImporting = false
-  /// 最後の自動の控えを作れなかったか。
-  private var backupFailed = false
+  private let backupStatus = BackupStatus()
 
   private struct Parts {
     let store: Store
@@ -97,7 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   private func backUp() {
     guard let store = parts?.store else { return }
-    backupFailed = !Self.backUp(files.backup, store: store, now: .now)
+    backupStatus.failed = !Self.backUp(files.backup, store: store, now: .now)
   }
 
   /// 控えを作り、失敗したら false を返す。作る必要が無いときは true を返す。
@@ -163,7 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       backups: { [files] in ((try? files.backup.list()) ?? []) + [files.backup.beforeRestore].compactMap(\.self) },
       restore: { [weak self] in self?.restore($0) },
       showFiles: { [files] in NSWorkspace.shared.activateFileViewerSelecting([files.database]) },
-      backupFailed: { [weak self] in self?.backupFailed ?? false }
+      backupFailed: { [backupStatus] in backupStatus.failed }
     )
     let window = settingsWindow ?? SettingsWindowController(settings: parts.settings, actions: actions)
     settingsWindow = window

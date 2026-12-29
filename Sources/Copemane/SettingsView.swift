@@ -13,8 +13,8 @@ struct SettingsActions {
   var backupFailed: () -> Bool = { false }
 }
 
-/// 最後の自動の控えを作れなかったか。
-@MainActor
+/// 直近の自動バックアップの結果。設定の画面を開いている間も、変化を表示に反映する。
+@MainActor @Observable
 final class BackupStatus {
   var failed = false
 }
