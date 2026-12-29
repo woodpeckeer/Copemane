@@ -39,8 +39,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     guard lock != nil else { return NSApp.terminate(nil) }
     Leftovers.remove(dataFolder: files.folder)
 
-    // ボタンや選択欄も Tab で選べるようにする。
-    UserDefaults.standard.set(2, forKey: "AppleKeyboardUIMode")
     NSApp.mainMenu = MainMenu.make(target: self, openSettings: #selector(openSettings))
     guard let store = openStore() else { return NSApp.terminate(nil) }
     start(with: store)

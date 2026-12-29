@@ -28,20 +28,37 @@ final class SettingsWindowController: NSWindowController {
 
   @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-  /// 控えの一覧とログイン時の起動の設定は、画面の外でも変わるため、開くたびに画面を作り直す。
   func show() {
-    guard let window else { return }
-    if !window.isVisible {
-      window.contentViewController = NSHostingController(rootView: SettingsView(settings: settings, actions: actions))
-      window.center()
+    open {
+      NSApp.activate()
+      $0.makeKeyAndOrderFront(nil)
     }
-    NSApp.activate()
-    window.makeKeyAndOrderFront(nil)
+  }
+
+  /// 控えの一覧とログイン時の起動の設定は、画面の外でも変わるため、開くたびに画面を作り直す。
+  func open(display: (NSWindow) -> Void) {
+    guard let window = window as? EscapableWindow else { return }
+    if window.isVisible { return display(window) }
+    window.contentViewController = NSHostingController(rootView: SettingsView(settings: settings, actions: actions))
+    window.center()
+    window.layoutIfNeeded()
+    display(window)
+    // macOS は、表示のときに数の入力欄へフォーカスを移すため、表示の後に置き直す。
+    window.keyNavigation.focusFirst()
   }
 }
 
 final class EscapableWindow: NSWindow {
+  private(set) lazy var keyNavigation = SettingsKeyNavigation(window: self)
+
   override func cancelOperation(_ sender: Any?) { performClose(sender) }
+
+  @discardableResult
+  override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+    let isAccepted = super.makeFirstResponder(responder)
+    keyNavigation.rememberFocus()
+    return isAccepted
+  }
 
   /// 入力中の値を確定してから閉じる。
   override func close() {
@@ -93,8 +110,11 @@ struct SettingsView: View {
         LabeledContent(L10n.text("settings.theme")) {
           ThemePicker(theme: $settings.style.theme, appearance: settings.style.appearance)
         }
-        Picker(L10n.text("settings.brightness"), selection: $settings.style.brightness) {
-          ForEach(WindowStyle.Brightness.allCases, id: \.self) { Text(L10n.text("settings.brightness.\($0.rawValue)")) }
+        // 標準の Picker と同じ行の高さ
+        LabeledContent(L10n.text("settings.brightness")) {
+          ChoiceMenu(label: L10n.text("settings.brightness"), values: WindowStyle.Brightness.allCases,
+                     name: { L10n.text("settings.brightness.\($0.rawValue)") }, selection: $settings.style.brightness)
+            .frame(height: 18.5)
         }
       }
       Section(L10n.text("settings.history")) {
@@ -107,15 +127,16 @@ struct SettingsView: View {
           HStack {
             Text(Self.name(of: app)).help(app)
             Spacer()
-            Button(L10n.text("settings.ignored.remove")) { settings.rules.ignoredApps.remove(app) }
+            PushButton(title: L10n.text("settings.ignored.remove"),
+                       accessibilityName: "\(L10n.text("settings.ignored.remove")) \(Self.name(of: app))") { settings.rules.ignoredApps.remove(app) }
           }
         }
-        Button(L10n.text("settings.ignored.add"), action: addIgnoredApps)
+        PushButton(title: L10n.text("settings.ignored.add"), action: addIgnoredApps)
       }
       Section(L10n.text("settings.data")) {
-        Button(L10n.text("settings.import"), action: actions.importFromMaccy)
+        PushButton(title: L10n.text("settings.import"), action: actions.importFromMaccy)
         backupMenu
-        Button(L10n.text("settings.showFiles"), action: actions.showFiles)
+        PushButton(title: L10n.text("settings.showFiles"), action: actions.showFiles)
       }
     }
     .formStyle(.grouped)
@@ -127,13 +148,8 @@ struct SettingsView: View {
     if backups.isEmpty {
       Text(L10n.text("settings.backup.none")).foregroundStyle(.secondary)
     } else {
-      Menu(L10n.text("settings.restore")) {
-        ForEach(backups, id: \.self) { file in
-          Button(DataFiles().date(of: file)) { actions.restore(file) }
-        }
-      }
-      .menuStyle(.button)
-      .fixedSize()
+      ActionMenu(title: L10n.text("settings.restore"),
+                 items: backups.map { file in (DataFiles().date(of: file), { actions.restore(file) }) })
     }
   }
 

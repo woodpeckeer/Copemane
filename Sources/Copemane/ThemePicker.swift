@@ -52,8 +52,10 @@ final class ThemeButton: NSButton {
     name.draw(at: NSPoint(x: bounds.midX - name.size().width / 2, y: 62))
   }
 
-  override var focusRingMaskBounds: NSRect { Self.ring }
-  override func drawFocusRingMask() { NSBezierPath(roundedRect: Self.ring, xRadius: 9, yRadius: 9).fill() }
+  /// 同じ色の選択の枠と見分けるための、2pt の隙間
+  private static let focusRing = ring.insetBy(dx: -2, dy: -2)
+  override var focusRingMaskBounds: NSRect { Self.focusRing }
+  override func drawFocusRingMask() { NSBezierPath(roundedRect: Self.focusRing, xRadius: 11, yRadius: 11).fill() }
 
   override func mouseEntered(with event: NSEvent) { isHovered = true }
   override func mouseExited(with event: NSEvent) { isHovered = false }

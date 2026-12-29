@@ -30,8 +30,9 @@ func command(for event: NSEvent, in context: KeyContext) -> Command? {
     : specialKeyCommand(event, modifiers, context) ?? letterCommand(event, modifiers, context)
 }
 
-private enum KeyCode {
+enum KeyCode {
   static let `return`: UInt16 = 36, enter: UInt16 = 76, tab: UInt16 = 48, escape: UInt16 = 53, delete: UInt16 = 51
+  static let space: UInt16 = 49
   static let left: UInt16 = 123, right: UInt16 = 124, down: UInt16 = 125, up: UInt16 = 126
 }
 
