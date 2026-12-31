@@ -28,6 +28,70 @@ extension AppEventTests {
       return app
     }
 
+    /// 並び順のメニューを開いて選んだのと同じ操作
+    private func chooseSort(_ title: String, in app: OffscreenAppWindow) throws {
+      func descendants(_ view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + descendants($0) } }
+      let button = try #require(descendants(app.controller.view).lazy.compactMap { $0 as? NSPopUpButton }.first { $0.itemTitles.contains(title) })
+      button.selectItem(withTitle: title)
+      button.sendAction(button.action, to: button.target)
+      #expect(button.titleOfSelectedItem == title)
+    }
+
+    @Test(arguments: [nil, Command.editName, .newItem, .newGroup])
+    func theSortOrderCanBeChosenWhileEditing(command: Command?) throws {
+      let app = try openMailGroup(Self.styles[0])
+      defer { app.close() }
+      if let command {
+        app.model.perform(command)
+        try app.type("編集した名前")
+      }
+      try chooseSort(L10n.text("sort.name"), in: app)
+      #expect(app.model.editing == nil)
+      #expect(app.model.sortMode == .name)
+      #expect(try store.sortMode(app.model.scope) == .name)
+    }
+
+    @Test func theDeleteKeyAfterAddingAnItemDeletesTheItemInsteadOfTheGroup() throws {
+      let app = try openMailGroup(Self.styles[0])
+      defer { app.close() }
+      app.model.focus = .groups
+      try app.pressCommand("n")
+      try app.type("追加した項目")
+      try app.press(KeyCode.tab, characters: "\t")
+      try app.type("値")
+      try app.press(KeyCode.return, characters: "\r")
+      #expect(app.model.selectedRow?.name == "追加した項目")
+      try app.expectDisplayMatchesRedraw("グループの一覧から項目を追加")
+
+      try app.press(KeyCode.delete, .command)
+      #expect(app.model.groups.map(\.name) == ["メール", "仕事"])
+      #expect(app.model.rows.map(\.name) == ["一", "二", "三", "四", "五"])
+    }
+
+    @Test func theKeysStayOnTheGroupsAfterAddingNothing() throws {
+      let app = try openMailGroup(Self.styles[0])
+      defer { app.close() }
+      app.model.focus = .groups
+      try app.pressCommand("n")
+      try app.press(KeyCode.return, characters: "\r")
+      #expect(app.model.editing == nil)
+      #expect(app.model.focus == .groups)
+    }
+
+    @Test func theKeysStayOnTheGroupsAfterClickingAnotherGroupWhileAddingAnItem() throws {
+      let app = try openMailGroup(Self.styles[0])
+      defer { app.close() }
+      let work = try #require(app.model.scopes.firstIndex { app.model.groups.last.map { .group($0.id) } == $0 })
+      app.model.focus = .groups
+      try app.pressCommand("n")
+      try app.type("追加した項目")
+      try app.press(KeyCode.tab, characters: "\t")
+      try app.type("値")
+      try app.click(app.groups, row: work)
+      #expect(app.model.scope == app.model.scopes[work])
+      #expect(app.model.focus == .groups)
+    }
+
     @Test func theScreenshotShowsStaleDrawing() throws {
       final class Square: NSView {
         var color = NSColor.red

@@ -44,6 +44,43 @@ import Testing
     #expect(try record("a", types: remote) != .skipped)
   }
 
+  @Test func copiesAreTheLatestEvenAfterTheClockGoesBack() throws {
+    for (time, text) in ["a", "b", "c"].enumerated() { _ = try record(text, at: 1000 + Double(time)) }
+    let rules = RecordingRules(limit: 3)
+    _ = try record("新しい", rules: rules, at: 0)
+    #expect(try history() == ["新しい", "c", "b"])
+    _ = try record("b", rules: rules, at: 1)
+    #expect(try history() == ["b", "新しい", "c"])
+    #expect(try recorder.removeLatest()?.body == "b")
+  }
+
+  @Test func itemsMovedToHistoryAreTheLatestEvenAfterTheClockGoesBack() throws {
+    let ids = try ["一", "二"].map { try store.addItem(name: "", body: $0, to: ItemGroup.ungroupedID).id }
+    _ = try record("未来", at: 1000)
+    try store.move(ids, to: ItemGroup.unregisteredID, now: Date(timeIntervalSince1970: 0))
+    #expect(try history() == ["二", "一", "未来"])
+  }
+
+  @Test(arguments: [ItemGroup.unregisteredID, ItemGroup.ungroupedID])
+  func restoringADeletedItemRemovesTheSameCopyFromHistory(groupID: Int64) throws {
+    let item = try store.addItem(name: "", body: "同じ中身", to: groupID)
+    let deleted = try store.delete([item.id])
+    _ = try record("同じ中身", at: 1000)
+    _ = try record("別の中身", at: 1001)
+    try store.restore(deleted)
+    #expect(try store.item(item.id)?.groupID == groupID)
+    #expect(try history().filter { $0 == "同じ中身" }.count == (groupID == ItemGroup.unregisteredID ? 1 : 0))
+    #expect(try history().contains("別の中身"))
+  }
+
+  @Test func restoringADeletedItemKeepsTheNamedCopyInHistory() throws {
+    let named = try store.addItem(name: "名前", body: "同じ中身", to: ItemGroup.unregisteredID)
+    let item = try store.addItem(name: "", body: "同じ中身", to: ItemGroup.ungroupedID)
+    try store.restore(store.delete([item.id]))
+    #expect(try store.item(item.id) != nil)
+    #expect(try store.item(named.id)?.name == "名前")
+  }
+
   @Test func blankTextIsSkipped() throws {
     #expect(try record(" \n\t") == .skipped)
   }

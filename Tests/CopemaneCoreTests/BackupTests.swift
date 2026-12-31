@@ -56,10 +56,11 @@ import Testing
   @Test func keepsSevenFiles() throws {
     try fill(store)
     for i in 0..<9 { _ = try backup.runIfNeeded(store: store, now: start + day * Double(i)) }
-    let names = try backup.list().map(\.lastPathComponent)
+    let files = try backup.list(now: start + day * 8)
+    let names = files.map(\.lastPathComponent)
     #expect(names.count == 7)
     #expect(names == names.sorted(by: >))
-    #expect(names.first == (try backup.list()).max { $0.path < $1.path }?.lastPathComponent)
+    #expect(names.first == files.max { $0.path < $1.path }?.lastPathComponent)
   }
 
   @Test func emptyStoreDoesNotReplaceGoodBackups() throws {
@@ -128,6 +129,76 @@ import Testing
     try backup.restoreKeepingCurrent(#require(backup.beforeRestore), into: store)
     #expect(try summary(store) == before)
     #expect(try backup.list().map(\.lastPathComponent) == [file.lastPathComponent])
+  }
+
+  @Test func restoringAnotherBackupKeepsTheDataBeforeTheFirstRestore() throws {
+    _ = try store.addItem(name: "", body: "1 日目", to: ItemGroup.ungroupedID, now: start)
+    let first = try #require(try backup.runIfNeeded(store: store, now: start))
+    _ = try store.addItem(name: "", body: "2 日目", to: ItemGroup.ungroupedID, now: start)
+    let second = try #require(try backup.runIfNeeded(store: store, now: start + day))
+    let latest = try store.addItem(name: "", body: "バックアップの後", to: ItemGroup.ungroupedID, now: start)
+
+    try backup.restoreKeepingCurrent(first, into: store)
+    // コピーした回数と、並べ方の設定だけの違いでは、上書きしない。
+    try store.countUse(store.rows(in: .all, query: "").map(\.id))
+    try store.setSortMode(.name, for: .all)
+    #expect(try !backup.keepsCurrentData(of: store))
+    try backup.restoreKeepingCurrent(second, into: store)
+
+    try backup.restoreKeepingCurrent(#require(backup.beforeRestore), into: store)
+    #expect(try store.rows(in: .all, query: "").map(\.preview) == ["1 日目", "2 日目", latest.body])
+  }
+
+  @Test func dataChangedSinceTheLastRestoreIsKeptEvenAfterItIsBackedUp() throws {
+    _ = try store.addItem(name: "", body: "1 日目", to: ItemGroup.ungroupedID, now: start)
+    let file = try #require(try backup.runIfNeeded(store: store, now: start))
+    _ = try store.addItem(name: "", body: "最初の復元の前", to: ItemGroup.ungroupedID, now: start)
+    try backup.restoreKeepingCurrent(file, into: store)
+
+    _ = try store.addItem(name: "", body: "復元の後", to: ItemGroup.ungroupedID, now: start)
+    _ = try #require(try backup.runIfNeeded(store: store, now: start + day))
+    try backup.restoreKeepingCurrent(file, into: store)
+    try backup.restoreKeepingCurrent(#require(backup.beforeRestore), into: store)
+    #expect(try store.rows(in: .all, query: "").map(\.preview) == ["1 日目", "復元の後"])
+  }
+
+  @Test func dataBroughtBackFromBeforeARestoreIsKept() throws {
+    _ = try store.addItem(name: "", body: "1 日目", to: ItemGroup.ungroupedID, now: start)
+    let file = try #require(try backup.runIfNeeded(store: store, now: start))
+    _ = try store.addItem(name: "", body: "最初の復元の前", to: ItemGroup.ungroupedID, now: start)
+    try backup.restoreKeepingCurrent(file, into: store)
+    _ = try store.addItem(name: "", body: "復元の後", to: ItemGroup.ungroupedID, now: start)
+    try backup.restoreKeepingCurrent(#require(backup.beforeRestore), into: store)
+
+    try backup.restoreKeepingCurrent(file, into: store)
+    try backup.restoreKeepingCurrent(#require(backup.beforeRestore), into: store)
+    #expect(try store.rows(in: .all, query: "").map(\.preview) == ["1 日目", "最初の復元の前"])
+  }
+
+  @Test func changesAfterARestoreAreKept() throws {
+    _ = try store.addItem(name: "", body: "1 日目", to: ItemGroup.ungroupedID, now: start)
+    let file = try #require(try backup.runIfNeeded(store: store, now: start))
+    try backup.restoreKeepingCurrent(file, into: store)
+    _ = try store.addItem(name: "", body: "復元の後", to: ItemGroup.ungroupedID, now: start)
+    #expect(try backup.keepsCurrentData(of: store))
+    try backup.restoreKeepingCurrent(file, into: store)
+    try backup.restoreKeepingCurrent(#require(backup.beforeRestore), into: store)
+    #expect(try store.rows(in: .all, query: "").map(\.preview) == ["1 日目", "復元の後"])
+  }
+
+  @Test func todaysBackupSurvivesBackupsDatedInTheFuture() throws {
+    try fill(store)
+    for i in 1...8 { _ = try backup.runIfNeeded(store: store, now: start + day * Double(30 + i)) }
+    let file = try #require(try backup.runIfNeeded(store: store, now: start))
+    #expect(FileManager.default.fileExists(atPath: file.path))
+    #expect(try backup.list().count == 7)
+  }
+
+  @Test func backupsDatedInTheFutureAreListedLast() throws {
+    try fill(store)
+    // 時差のある地域へ移ると、直前の控えの日付が明日になることがある。
+    let files = try [30, -1, 0, 31, 1].map { try #require(try backup.runIfNeeded(store: store, now: start + day * $0)) }
+    #expect(try backup.list(now: start).map(\.lastPathComponent) == [4, 2, 1, 3, 0].map { files[$0].lastPathComponent })
   }
 
   @Test func restoringKeepsGroupsWithoutItems() throws {

@@ -149,8 +149,9 @@ public final class Store: Sendable {
       var items = try ids.map { try Self.existingItem($0, db) }.filter { $0.groupID != groupID }
       // 履歴の画像は上限で消えるため、画像のデータも返す。
       if groupID == ItemGroup.unregisteredID { items = try items.map { try Self.withImageContent($0, db) } }
+      let movedAt = try Self.latestCopyDate(now: now, db)
       for item in items {
-        let copiedAt = groupID == ItemGroup.unregisteredID ? now : item.copiedAt
+        let copiedAt = groupID == ItemGroup.unregisteredID ? movedAt : item.copiedAt
         try db.execute(
           sql: "UPDATE item SET groupID = ?, position = ?, copiedAt = ? WHERE id = ?",
           arguments: [groupID, Self.nextPosition(in: groupID, db), copiedAt.timeIntervalSince1970, item.id]
@@ -370,6 +371,13 @@ extension Store {
     return item
   }
 
+  /// 履歴に載せるコピーの日時。時計が戻っても、履歴の中で最新になる日時を返す。
+  static func latestCopyDate(now: Date, _ db: Database) throws -> Date {
+    let latest = try Double.fetchOne(db, sql: "SELECT MAX(copiedAt) FROM item WHERE groupID = ?", arguments: [ItemGroup.unregisteredID])
+    guard let latest, latest > now.timeIntervalSince1970 else { return now }
+    return Date(timeIntervalSince1970: latest + 0.001)
+  }
+
   private static func restore(_ item: Item, _ db: Database) throws {
     let groupExists = try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM itemGroup WHERE id = ?)", arguments: [item.groupID]) ?? false
     let groupID = groupExists ? item.groupID : ItemGroup.ungroupedID
@@ -386,6 +394,8 @@ extension Store {
         arguments: [groupID, position, item.copiedAt.timeIntervalSince1970, item.id]
       )
     } else {
+      // 同じ中身の履歴と並べない。名前を付けた履歴は残す。
+      try db.execute(sql: "DELETE FROM item WHERE groupID = ? AND bodyHash = ? AND name = ''", arguments: [ItemGroup.unregisteredID, hash(item)])
       try Self.insert(item, groupID: groupID, position: position, db)
     }
   }

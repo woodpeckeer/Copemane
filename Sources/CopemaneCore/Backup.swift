@@ -11,14 +11,27 @@ public struct Backup: Sendable {
   private struct Contents: Codable {
     struct Group: Codable { let id: Int64, name: String, icon: String, position: Int }
     struct SavedItem: Codable {
-      let groupID: Int64, name: String, body: String, position: Int, useCount: Int, copiedAt: Double
+      let groupID: Int64, name: String, body: String, position: Int
+      var useCount: Int
+      let copiedAt: Double
       /// 画像のファイル名
       var image: String?
     }
     var version = Backup.version
     let groups: [Group]
-    let items: [SavedItem]
-    let sorts: [String: String]
+    var items: [SavedItem]
+    var sorts: [String: String]
+
+    /// 同じ内容かを比べるための値
+    var digest: Data? {
+      // 使った回数と、並べ方の設定の違いは無視する。
+      var copy = self
+      for index in copy.items.indices { copy.items[index].useCount = 0 }
+      copy.sorts = [:]
+      let encoder = JSONEncoder()
+      encoder.outputFormatting = .sortedKeys
+      return try? Store.hash(encoder.encode(copy))
+    }
   }
 
   private let directory: URL
@@ -38,7 +51,7 @@ public struct Backup: Sendable {
     guard !contents.items.isEmpty else { return nil }
 
     try write(contents, from: store, to: file)
-    for old in try list().dropFirst(Self.keptFiles) { try FileManager.default.removeItem(at: old) }
+    for old in try list(now: now).dropFirst(Self.keptFiles) { try FileManager.default.removeItem(at: old) }
     return file
   }
 
@@ -95,11 +108,17 @@ public struct Backup: Sendable {
   }
 
   /// 控えのファイルを新しい順に返す。
-  public func list() throws -> [URL] {
+  /// 時計が進んでいた間に作られた未来の日付の控えは、最新と扱わないよう最後に並べる。
+  /// 明日の日付は、時差のある地域へ移ったときにもあるため、未来と扱わない。
+  public func list(now: Date = .now) throws -> [URL] {
+    let tomorrow = Self.fileName(for: now + 86_400)
     guard FileManager.default.fileExists(atPath: directory.path) else { return [] }
     return try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
       .filter { $0.lastPathComponent.wholeMatch(of: /copemane-\d{4}-\d{2}-\d{2}\.json/) != nil }
-      .sorted { $0.lastPathComponent > $1.lastPathComponent }
+      .sorted {
+        let (first, second) = ($0.lastPathComponent, $1.lastPathComponent)
+        return (first > tomorrow) == (second > tomorrow) ? first > second : first <= tomorrow
+      }
   }
 
   private var beforeRestoreFile: URL { directory.appending(path: "before-restore.json") }
@@ -118,11 +137,28 @@ public struct Backup: Sendable {
     let contents = try Self.decode(file)
     let current = try Self.read(from: store)
     if keeps(current) { try write(current, from: store, to: beforeRestoreFile) }
-    return try Self.replace(with: contents, imagesIn: Self.imageFolder(beside: file), in: store)
+    let missingImages = try Self.replace(with: contents, imagesIn: Self.imageFolder(beside: file), in: store)
+    rememberRestored(file, in: store)
+    return missingImages
   }
 
-  /// 空のデータは残さない。グループだけのデータは、前回の復元の前に残した項目があれば、上書きしない。
+  /// 直前に控えから戻したデータの digest
+  private var restoredDigestFile: URL { directory.appending(path: "restored.sha256") }
+
+  private func rememberRestored(_ file: URL, in store: Store) {
+    try? FileManager.default.removeItem(at: restoredDigestFile)
+    // 復元の前のデータに戻したときは、次の復元で失わないよう、控えから戻したデータとして扱わない。
+    guard file.lastPathComponent != beforeRestoreFile.lastPathComponent else { return }
+    if let digest = try? Self.read(from: store).digest { try? write(digest, to: restoredDigestFile) }
+  }
+
+  /// 空のデータは残さない。控えから戻したまま変えていないデータは、前回の復元の前のデータがあれば、上書きしない。
+  /// グループだけのデータは、前回の復元の前に残した項目があれば、上書きしない。
   private func keeps(_ current: Contents) -> Bool {
+    // 続けて復元しても、最初の復元の前のデータを残す。
+    // 控えの画像が無いか壊れていれば、正常な画像は今のデータにしか無いため残す。
+    let hasImages = current.items.compactMap(\.image).allSatisfy { Self.image($0, in: images) != nil }
+    if beforeRestore != nil, hasImages, let digest = current.digest, digest == (try? Data(contentsOf: restoredDigestFile)) { return false }
     if !current.items.isEmpty { return true }
     let hasEarlierItems = beforeRestore.flatMap { try? Self.decode($0) }?.items.isEmpty == false
     return !current.groups.isEmpty && !hasEarlierItems
