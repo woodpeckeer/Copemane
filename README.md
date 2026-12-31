@@ -17,11 +17,20 @@ Copemane (ko-peh-mah-neh) is short for *copy-paste manager* in Japanese. It is a
 - **Import from Maccy**
 - English and Japanese
 
-Requires macOS 27 or later.
+Requires macOS 27 or later. The prebuilt app needs a Mac with Apple silicon.
 
 ## Install
 
-There is no prebuilt app. You need Xcode 27 or later to build it; the Command Line Tools alone are not enough. If `xcode-select -p` does not print a path inside Xcode, run `sudo xcode-select -s /Applications/Xcode.app` first.
+1. Download `Copemane.zip` from the [latest release](https://github.com/woodpeckeer/Copemane/releases/latest) and open it to unzip
+2. If Copemane is running, quit it. Move `Copemane.app` to the Applications folder
+3. Open Copemane. macOS says that it could not verify the app. Click "Done"
+4. Open System Settings > Privacy & Security, scroll down, and click "Open Anyway" next to the message about Copemane
+
+The app is not notarized by Apple, so macOS blocks it the first time. You may need to repeat steps 3 and 4 after each update, and macOS may ask again for permission to read the clipboard. If you prefer not to override the warning, build the app yourself.
+
+### Build from source
+
+You need Xcode 27 or later to build it; the Command Line Tools alone are not enough. If `xcode-select -p` does not print a path inside Xcode, run `sudo xcode-select -s /Applications/Xcode.app` first.
 
 If Copemane is running, quit it before you run this:
 
@@ -29,7 +38,7 @@ If Copemane is running, quit it before you run this:
 SIGN_IDENTITY=- scripts/build-app.sh && ditto build/Copemane.app /Applications/Copemane.app
 ```
 
-`SIGN_IDENTITY=-` signs the app without a certificate. macOS may ask again for permission to read the clipboard after each update. If you have an "Apple Development" certificate, leave out `SIGN_IDENTITY=-`.
+`SIGN_IDENTITY=-` signs the app without a certificate, like the prebuilt app. macOS may ask again for permission to read the clipboard after each update. If you have an "Apple Development" certificate, leave out `SIGN_IDENTITY=-`.
 
 ## Usage
 
@@ -73,7 +82,7 @@ Copemane needs Full Disk Access to read Maccy data. Without it, Copemane opens F
 
 - With Full Disk Access, Copemane can read almost all files, including other apps' data. Copemane uses it only to read Maccy data, imports only the pins, and never connects to the network
 - You can turn Full Disk Access off after importing. The other features keep working
-- After you update an app signed with `SIGN_IDENTITY=-`, Full Disk Access may stay on but stop working. Turn it off and on again. If that does not help, remove Copemane with − in the list and add it again with +
+- After you update the prebuilt app or an app signed with `SIGN_IDENTITY=-`, Full Disk Access may stay on but stop working. Turn it off and on again. If that does not help, remove Copemane with − in the list and add it again with +
 
 ## Privacy and data
 
@@ -93,6 +102,8 @@ To try a build without touching your data, use another data folder:
 ```bash
 open -n build/Copemane.app --args -dataFolder "$(mktemp -d)"
 ```
+
+To release a version, set `CFBundleShortVersionString` in `Resources/Info.plist`, then push a tag with the same version, such as `v0.1.0`. GitHub Actions builds the app and attaches it to a draft release. Check the draft, then publish it.
 
 ## License
 

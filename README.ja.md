@@ -9,11 +9,20 @@ Copemane（コペマネ）は「コピペマネージャー」の略。名前と
   <img alt="Copemane のウインドウ。左にグループ、右に名前と値の一覧が並ぶ" src="docs/images/window-ja-light.png" width="720">
 </picture>
 
-macOS 27 以降で動く。
+macOS 27 以降で動く。ビルド済みのアプリは、Apple シリコンの Mac が必要。
 
 ## 導入と更新
 
-ビルド済みのアプリは配布していない。ビルドには Xcode 27 以降が必要で、Command Line Tools だけではビルドできない。`xcode-select -p` の結果が Xcode の中のパスでなければ、先に `sudo xcode-select -s /Applications/Xcode.app` を実行する。
+1. [最新のリリース](https://github.com/woodpeckeer/Copemane/releases/latest)から `Copemane.zip` をダウンロードし、開いて展開する
+2. 動いている Copemane があれば終了し、`Copemane.app` をアプリケーションフォルダに移す
+3. Copemane を開く。マルウェアが含まれていないことを検証できないという警告が出るので、「完了」を押す
+4. システム設定の「プライバシーとセキュリティ」を開き、下にある Copemane の表示の横の「このまま開く」を押す
+
+Apple の公証を受けていないため、初回は macOS が起動を止める。更新のたびに、手順 3 と 4 や、クリップボードの読み取りの許可が必要になることがある。警告を解除したくなければ、自分でビルドする。
+
+### 自分でビルドする
+
+ビルドには Xcode 27 以降が必要で、Command Line Tools だけではビルドできない。`xcode-select -p` の結果が Xcode の中のパスでなければ、先に `sudo xcode-select -s /Applications/Xcode.app` を実行する。
 
 動いている Copemane があれば、終了してから実行する。
 
@@ -21,7 +30,7 @@ macOS 27 以降で動く。
 SIGN_IDENTITY=- scripts/build-app.sh && ditto build/Copemane.app /Applications/Copemane.app
 ```
 
-`SIGN_IDENTITY=-` は、証明書を使わない署名。更新のたびに、クリップボードの読み取りの許可を求められることがある。「Apple Development」の証明書があれば、`SIGN_IDENTITY=-` を付けずに実行する。
+`SIGN_IDENTITY=-` は、証明書を使わない署名で、ビルド済みのアプリと同じ。更新のたびに、クリップボードの読み取りの許可を求められることがある。「Apple Development」の証明書があれば、`SIGN_IDENTITY=-` を付けずに実行する。
 
 ## 使い方
 
@@ -67,7 +76,7 @@ Maccy のデータを読むには、Copemane のフルディスクアクセス�
 
 - フルディスクアクセスをオンにすると、Copemane はほかのアプリのデータを含むほとんどのファイルを読めるようになる。Copemane がフルディスクアクセスで読むのは Maccy のデータだけで、取り込むのはピンだけ。通信はしない
 - 読み込みが終わったら、フルディスクアクセスはオフにしてよい。オフにしても、ほかの機能は使える
-- `SIGN_IDENTITY=-` で署名したアプリを更新すると、フルディスクアクセスがオンのまま効かないことがある。一度オフにしてからオンにする。直らなければ、一覧の「−」で Copemane を消し、「＋」で足し直す
+- ビルド済みのアプリか、`SIGN_IDENTITY=-` で署名したアプリを更新すると、フルディスクアクセスがオンのまま効かないことがある。一度オフにしてからオンにする。直らなければ、一覧の「−」で Copemane を消し、「＋」で足し直す
 
 ## データの場所
 
@@ -97,6 +106,8 @@ open -n build/Copemane.app --args -dataFolder "$(mktemp -d)"
 試している間にコピーした文字と画像も、試験用の場所に記録する。
 
 アプリのアイコンは `Resources/AppIcon.icon` で、Xcode に付属する Icon Composer で開いて直せる。`scripts/build-app.sh` がアプリに組み込む。メニューバーのアイコンは `Sources/Copemane/Resources/MenuBarIcon.svg`。
+
+新しい版を配布するときは、`Resources/Info.plist` の `CFBundleShortVersionString` を更新し、同じ版のタグ（例 `v0.1.0`）を push する。GitHub Actions がアプリをビルドし、リリースの下書きに添付する。下書きを確かめてから公開する。
 
 ## ライセンス
 
