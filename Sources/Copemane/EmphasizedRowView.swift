@@ -50,7 +50,11 @@ final class EmphasizedRowView: NSTableRowView {
   private var selection: RowSelection { isSelected ? (isStrong ? .strong : .weak) : .none }
 
   override var isSelected: Bool {
-    didSet { showSelection() }
+    didSet {
+      showSelection()
+      // 標準の選択の色を使わない一覧では、選択が変わっても背景が描き直されない。
+      needsDisplay = true
+    }
   }
 
   override func didAddSubview(_ subview: NSView) {
