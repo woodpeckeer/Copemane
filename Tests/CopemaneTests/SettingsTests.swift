@@ -185,6 +185,26 @@ import Testing
     }
   }
 
+  @Test func theDataBeforeTheRestoreIsListedWhileTheScreenStaysOpen() throws {
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    var files = [folder.appending(path: "copemane-2026-01-02.json")]
+    let actions = SettingsActions(
+      importFromMaccy: {}, backups: { files }, restore: { _ in files.append(folder.appending(path: "before-restore.json")) }, showFiles: {})
+    let controller = SettingsWindowController(settings: settings(), actions: actions)
+    controller.open { _ in }
+    let window = try #require(controller.window)
+    defer { window.close() }
+    wait()
+    func descendants(_ view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + descendants($0) } }
+    func menu() throws -> SettingsMenuButton {
+      try #require(descendants(window.contentView!).lazy.compactMap { $0 as? SettingsMenuButton }.first { $0.pullsDown })
+    }
+    let count = try menu().numberOfItems
+    try menu().menu?.performActionForItem(at: 1)
+    wait()
+    #expect(try menu().numberOfItems == count + 1)
+  }
+
   @Test func theBackupFailureMessageFollowsTheStatusWhileTheScreenStaysOpen() throws {
     let status = BackupStatus()
     let actions = SettingsActions(importFromMaccy: {}, backups: { [] }, restore: { _ in }, showFiles: {}, backupFailed: { status.failed })

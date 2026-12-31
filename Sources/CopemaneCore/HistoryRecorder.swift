@@ -74,12 +74,15 @@ public struct HistoryRecorder: Sendable {
 
   private func record(_ item: Item, rules: RecordingRules) throws -> RecordResult {
     try store.queue.write { db in
+      let copiedAt = try Store.latestCopyDate(now: item.copiedAt, db)
       let same = try Store.items(withSameContentAs: item, db)
       if same.contains(where: { $0.groupID != ItemGroup.unregisteredID }) { return .skipped }
       if let existing = same.first {
-        try db.execute(sql: "UPDATE item SET copiedAt = ? WHERE id = ?", arguments: [item.copiedAt.timeIntervalSince1970, existing.id])
+        try db.execute(sql: "UPDATE item SET copiedAt = ? WHERE id = ?", arguments: [copiedAt.timeIntervalSince1970, existing.id])
         return .movedToTop(existing.id)
       }
+      var item = item
+      item.copiedAt = copiedAt
       let id = try Store.append(item, db)
       try Self.trim(to: rules.limit, db)
       try Self.trimImages(to: rules.imageBytes, db)

@@ -64,6 +64,21 @@ import Testing
     #expect(try history().isEmpty)
   }
 
+  @Test("切り替えの前後のどちらかが記録しないアプリなら、記録しない", arguments: ["com.apple.finder", "com.example.other", "com.example.unused"])
+  func copyAroundAnAppSwitchFollowsTheRulesOfBothApps(ignored: String) throws {
+    let finder = try #require(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first)
+    let monitor = ClipboardMonitor(
+      pasteboard: pasteboard, recorder: HistoryRecorder(store: store), rules: { .init(ignoredApps: [ignored]) },
+      frontmostApp: { "com.example.other" })
+    monitor.start()
+    defer { monitor.stop() }
+    copy("切り替える前のコピー")
+    NSWorkspace.shared.notificationCenter.post(
+      name: NSWorkspace.didDeactivateApplicationNotification, object: NSWorkspace.shared, userInfo: [NSWorkspace.applicationUserInfoKey: finder])
+    monitor.check()
+    #expect(try history() == (ignored == "com.example.unused" ? ["切り替える前のコピー"] : []))
+  }
+
   @Test func unchangedPasteboardIsIgnored() throws {
     copy("a")
     monitor.check()

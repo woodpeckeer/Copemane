@@ -136,6 +136,13 @@ struct SettingsView: View {
   let actions: SettingsActions
   @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
   @State private var loginFailed = false
+  @State private var backups: [URL]
+
+  init(settings: AppSettings, actions: SettingsActions) {
+    self.settings = settings
+    self.actions = actions
+    _backups = State(initialValue: actions.backups())
+  }
 
   var body: some View {
     Form {
@@ -188,13 +195,18 @@ struct SettingsView: View {
   }
 
   @ViewBuilder private var backupMenu: some View {
-    let backups = actions.backups()
     if backups.isEmpty {
       Text(L10n.text("settings.backup.none")).foregroundStyle(.secondary)
     } else {
       ActionMenu(title: L10n.text("settings.restore"),
-                 items: backups.map { file in (DataFiles().date(of: file), { actions.restore(file) }) })
+                 items: backups.map { file in (DataFiles().date(of: file), { restore(file) }) })
     }
+  }
+
+  private func restore(_ file: URL) {
+    actions.restore(file)
+    // 復元の前に残したデータを一覧に加える。
+    backups = actions.backups()
   }
 
   private func setOpensAtLogin(_ isOn: Bool) {

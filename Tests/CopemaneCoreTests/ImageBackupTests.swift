@@ -87,6 +87,17 @@ import Testing
     #expect(try imageData(in: store) == [image.png, nil])
   }
 
+  @Test func imageBrokenAfterARestoreIsWrittenAgain() throws {
+    let file = try run()
+    try store.delete(store.rows(in: .all, query: "").filter { $0.image != nil }.map(\.id))
+    let withoutImage = try run(day: 1)
+    try backup.restoreKeepingCurrent(file, into: store)
+    try Data("壊れた画像".utf8).write(to: imageFiles()[0])
+    try backup.restoreKeepingCurrent(withoutImage, into: store)
+    #expect(try backup.restoreKeepingCurrent(file, into: store) == 0)
+    #expect(try imageData(in: store) == [image.png, nil])
+  }
+
   @Test func imagesAreKeptWhileABackupIsUnreadable() throws {
     let file = try run()
     try Data("{".utf8).write(to: file)

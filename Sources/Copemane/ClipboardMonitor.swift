@@ -16,6 +16,7 @@ final class ClipboardMonitor {
   private let frontmostApp: () -> String?
   private var lastChangeCount: Int
   private var timer: Timer?
+  private var appSwitchObserver: (any NSObjectProtocol)?
 
   init(pasteboard: NSPasteboard, recorder: HistoryRecorder, rules: @escaping () -> RecordingRules, frontmostApp: @escaping () -> String?) {
     self.pasteboard = pasteboard
@@ -37,14 +38,25 @@ final class ClipboardMonitor {
     timer.tolerance = Self.interval / 5
     RunLoop.main.add(timer, forMode: .common)
     self.timer = timer
+
+    // 確認の間隔より早く切り替えても、記録しないアプリでのコピーを見逃さない。
+    appSwitchObserver = NSWorkspace.shared.notificationCenter.addObserver(
+      forName: NSWorkspace.didDeactivateApplicationNotification, object: nil, queue: .main
+    ) { [weak self] notification in
+      let previousApp = (notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+      MainActor.assumeIsolated { self?.check(previousApp: previousApp) }
+    }
   }
 
   func stop() {
     timer?.invalidate()
     timer = nil
+    if let appSwitchObserver { NSWorkspace.shared.notificationCenter.removeObserver(appSwitchObserver) }
+    appSwitchObserver = nil
   }
 
-  func check() {
+  /// 切り替えの前後のどちらでコピーしたかは区別できないため、どちらかが記録しないアプリなら記録しない。
+  func check(previousApp: String? = nil) {
     guard pasteboard.changeCount != lastChangeCount else { return }
     lastChangeCount = pasteboard.changeCount
     guard canRead else { return }
@@ -53,7 +65,7 @@ final class ClipboardMonitor {
     let types = Set((pasteboard.types ?? []).map(\.rawValue))
     let source = frontmostApp()
     guard !types.contains(ClipboardWriter.ownType.rawValue),
-      recorder.shouldRead(types: types, sourceBundleID: source, rules: rules())
+      [source, previousApp].allSatisfy({ recorder.shouldRead(types: types, sourceBundleID: $0, rules: rules()) })
     else { return }
     let text = pasteboard.string(forType: .string) ?? ""
     let hasText = !text.allSatisfy(\.isWhitespace)

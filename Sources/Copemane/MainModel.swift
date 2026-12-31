@@ -420,7 +420,10 @@ final class MainModel {
 
   func commitEdit() {
     readDraft()
+    let isAddingItem = if case .item(nil, _) = editing { !(draftName + draftBody).allSatisfy(\.isWhitespace) } else { false }
     commitDraft()
+    // 追加した項目が選ばれているため、続けて押す ⌘⌫ などをグループではなく項目に効かせる。
+    if isAddingItem, editing == nil, focus == .groups { focus = .items }
   }
 
   private func commitDraft() {
