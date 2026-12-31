@@ -37,6 +37,13 @@ enum Dialog {
   }
 }
 
+/// 控えから戻す前の確認の文。
+enum RestoreMessage {
+  static func detail(keepsCurrentData: Bool) -> String {
+    L10n.text("restore.detail") + (keepsCurrentData ? L10n.text("restore.detail.kept") : "")
+  }
+}
+
 /// 取り込みの失敗時の案内
 struct ImportFailure: Equatable {
   /// 開く画面と再試行の有無

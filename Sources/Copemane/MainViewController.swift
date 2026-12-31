@@ -80,7 +80,7 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
     let addTitle = NSMutableAttributedString(string: addButton.title)
     addTitle.append(NSAttributedString(string: " ⌘N", attributes: [.foregroundColor: secondaryText]))
     addButton.attributedTitle = addTitle
-    addButton.setAccessibilityLabel(L10n.text("action.newItem"))
+    addButton.cell?.setAccessibilityLabel(L10n.text("action.newItem"))
     addButton.toolTip = L10n.text("action.newItem")
     let footer = NSStackView(views: [statusIcon, statusLabel, NSView(), noticeIcon, noticeLabel, addButton])
 

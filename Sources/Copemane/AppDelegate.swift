@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var backupTimer: Timer?
   private var settingsWindow: SettingsWindowController?
   private var isImporting = false
+  private let backupStatus = BackupStatus()
 
   private struct Parts {
     let store: Store
@@ -95,16 +96,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   private func backUp() {
     guard let store = parts?.store else { return }
+    backupStatus.failed = !Self.backUp(files.backup, store: store, now: .now)
+  }
+
+  /// 今日の控えを作り、失敗したら false を返す。不要な画像を消せないだけなら true を返す。
+  static func backUp(_ backup: Backup, store: Store, now: Date) -> Bool {
     do {
-      guard try files.backup.runIfNeeded(store: store, now: .now) != nil else { return }
+      guard try backup.runIfNeeded(store: store, now: now) != nil else { return true }
     } catch {
-      return Self.log.error("控えを作れない: \(String(describing: type(of: error)), privacy: .public)")
+      log.error("控えを作れない: \(String(describing: type(of: error)), privacy: .public)")
+      return false
     }
     do {
-      try files.backup.removeUnusedImages()
+      try backup.removeUnusedImages()
     } catch {
-      Self.log.error("控えの不要な画像を消せない: \(String(describing: type(of: error)), privacy: .public)")
+      log.error("控えの不要な画像を消せない: \(String(describing: type(of: error)), privacy: .public)")
     }
+    return true
   }
 
   // MARK: - メニューバー
@@ -153,7 +161,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       importFromMaccy: { [weak self] in self?.importFromMaccy() },
       backups: { [files] in ((try? files.backup.list()) ?? []) + [files.backup.beforeRestore].compactMap(\.self) },
       restore: { [weak self] in self?.restore($0) },
-      showFiles: { [files] in NSWorkspace.shared.activateFileViewerSelecting([files.database]) }
+      showFiles: { [files] in NSWorkspace.shared.activateFileViewerSelecting([files.database]) },
+      backupFailed: { [backupStatus] in backupStatus.failed }
     )
     let window = settingsWindow ?? SettingsWindowController(settings: parts.settings, actions: actions)
     settingsWindow = window
@@ -192,8 +201,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .failure(let error):
           let failure = ImportMessage.failure(for: error)
           guard let pane = failure.pane else { return Dialog.show(failure.title, detail: failure.detail) }
-          // 自分の設定ウインドウを閉じ、システム設定を見せる。
-          settingsWindow?.close()
+          // 自分の設定ウインドウを閉じ、システム設定を見せる。利用者が閉じたのではないため、入力中の上限は確定しない。
+          settingsWindow?.closeDiscardingInput()
           openPrivacySettings(pane)
           guard Dialog.confirm(failure.title, detail: failure.detail, action: L10n.text("import.retry"), allowsQuitWhileShown: true) else { return }
         }
@@ -202,8 +211,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   private func restore(_ file: URL) {
-    guard let parts, parts.model.finishEditing(), Dialog.confirm(L10n.text("restore.title", files.date(of: file)), detail: L10n.text("restore.detail"), action: L10n.text("restore.confirm"))
-    else { return }
+    guard let parts, parts.model.finishEditing() else { return }
+    let detail = RestoreMessage.detail(keepsCurrentData: (try? files.backup.keepsCurrentData(of: parts.store)) ?? false)
+    guard Dialog.confirm(L10n.text("restore.title", files.date(of: file)), detail: detail, action: L10n.text("restore.confirm")) else { return }
     do {
       let missing = try files.backup.restoreKeepingCurrent(file, into: parts.store)
       parts.model.forgetUndo()

@@ -10,6 +10,13 @@ struct SettingsActions {
   let backups: () -> [URL]
   let restore: (URL) -> Void
   let showFiles: () -> Void
+  var backupFailed: () -> Bool = { false }
+}
+
+/// 直近の自動バックアップの結果。設定の画面を開いている間も、変化を表示に反映する。
+@MainActor @Observable
+final class BackupStatus {
+  var failed = false
 }
 
 @MainActor
@@ -35,6 +42,8 @@ final class SettingsWindowController: NSWindowController {
     }
   }
 
+  func closeDiscardingInput() { (window as? EscapableWindow)?.closeDiscardingInput() }
+
   /// 控えの一覧とログイン時の起動の設定は、画面の外でも変わるため、開くたびに画面を作り直す。
   func open(display: (NSWindow) -> Void) {
     guard let window = window as? EscapableWindow else { return }
@@ -50,6 +59,10 @@ final class SettingsWindowController: NSWindowController {
 
 final class EscapableWindow: NSWindow {
   private(set) lazy var keyNavigation = SettingsKeyNavigation(window: self)
+  /// 欄が、入力中の値を元に戻す合図。
+  static let willDiscardInput = Notification.Name("EscapableWindow.willDiscardInput")
+  /// 閉じる途中か。閉じる途中は、キー入力の対象から外れても、入力中の値を元に戻さない。
+  private var isClosing = false
 
   override func cancelOperation(_ sender: Any?) { performClose(sender) }
 
@@ -60,14 +73,37 @@ final class EscapableWindow: NSWindow {
     return isAccepted
   }
 
+  override func resignKey() {
+    if !isClosing {
+      NotificationCenter.default.post(name: Self.willDiscardInput, object: self)
+      // 変換中の文字は欄の値に反映されていないため、値を戻しても消えない。
+      if (firstResponder as? NSTextView)?.hasMarkedText() == true { abortEditing() }
+    }
+    super.resignKey()
+  }
+
+  func closeDiscardingInput() {
+    NotificationCenter.default.post(name: Self.willDiscardInput, object: self)
+    abortEditing()
+    close()
+  }
+
+  private func abortEditing() {
+    ((firstResponder as? NSTextView)?.delegate as? NSTextField)?.abortEditing()
+  }
+
   /// 入力中の値を確定してから閉じる。
   override func close() {
+    isClosing = true
+    defer { isClosing = false }
     makeFirstResponder(nil)
     super.close()
   }
 }
 
 /// 上限の入力欄。入力を終えたときに反映する。
+///
+/// 上限を減らすと履歴が消えるため、入力の途中でほかのウインドウへ移るか、アプリの側から画面を閉じたときは、元の値に戻す。
 private struct LimitField: View {
   let title: String
   @Binding var value: Int
@@ -81,6 +117,7 @@ private struct LimitField: View {
       .onAppear { typed = value }
       .onSubmit(apply)
       .onChange(of: isFocused) { if !isFocused { apply() } }
+      .onReceive(NotificationCenter.default.publisher(for: EscapableWindow.willDiscardInput)) { _ in typed = value }
       .onExitCommand {
         typed = value
         isFocused = false
@@ -136,6 +173,7 @@ struct SettingsView: View {
       Section(L10n.text("settings.data")) {
         PushButton(title: L10n.text("settings.import"), action: actions.importFromMaccy)
         backupMenu
+        if actions.backupFailed() { Text(L10n.text("settings.backup.failed")).foregroundStyle(.red) }
         PushButton(title: L10n.text("settings.showFiles"), action: actions.showFiles)
       }
     }

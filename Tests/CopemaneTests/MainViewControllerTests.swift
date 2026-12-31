@@ -62,6 +62,15 @@ import Testing
     #expect(controller.statusLabel.stringValue == L10n.text("hint.many", 2))
   }
 
+  @Test func theAddButtonIsSpokenAsNewItem() throws {
+    func descendants(_ view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + descendants($0) } }
+    let button = try #require(descendants(controller.view).first { ($0 as? NSButton)?.toolTip == L10n.text("action.newItem") })
+    // 読み上げられるのはボタンではなく内部の NSButtonCell のため、VoiceOver がたどる要素から読む。
+    let elements = NSAccessibility.unignoredChildren(from: [button]).compactMap { $0 as? any NSAccessibilityProtocol }
+    let spoken = elements.compactMap { $0.accessibilityLabel() ?? $0.accessibilityTitle() }.joined(separator: " ")
+    #expect(spoken == L10n.text("action.newItem"))
+  }
+
   // MARK: - 複数の選択とマウス
 
   private func addThree() throws -> [Int64] {

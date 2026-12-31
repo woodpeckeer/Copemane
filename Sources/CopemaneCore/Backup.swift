@@ -109,17 +109,23 @@ public struct Backup: Sendable {
     FileManager.default.fileExists(atPath: beforeRestoreFile.path) ? beforeRestoreFile : nil
   }
 
+  /// 控えから戻すときに、今のデータを残すか。
+  public func keepsCurrentData(of store: Store) throws -> Bool { keeps(try Self.read(from: store)) }
+
   /// 控えの内容に入れ替え、戻せなかった画像の数を返す。
   @discardableResult
   public func restoreKeepingCurrent(_ file: URL, into store: Store) throws -> Int {
     let contents = try Self.decode(file)
     let current = try Self.read(from: store)
-    // グループだけのデータで、前に残した項目を上書きしない。
-    let keepsItems = beforeRestore.flatMap { try? Self.decode($0) }?.items.isEmpty == false
-    if !current.items.isEmpty || (!current.groups.isEmpty && !keepsItems) {
-      try write(current, from: store, to: beforeRestoreFile)
-    }
+    if keeps(current) { try write(current, from: store, to: beforeRestoreFile) }
     return try Self.replace(with: contents, imagesIn: Self.imageFolder(beside: file), in: store)
+  }
+
+  /// 空のデータは残さない。グループだけのデータは、前回の復元の前に残した項目があれば、上書きしない。
+  private func keeps(_ current: Contents) -> Bool {
+    if !current.items.isEmpty { return true }
+    let hasEarlierItems = beforeRestore.flatMap { try? Self.decode($0) }?.items.isEmpty == false
+    return !current.groups.isEmpty && !hasEarlierItems
   }
 
   /// 登録した項目とグループを、控えの内容に入れ替える。履歴は残す。

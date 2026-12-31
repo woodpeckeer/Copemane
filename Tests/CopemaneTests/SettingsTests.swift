@@ -155,6 +155,89 @@ import Testing
   }
   private func wait() { RunLoop.main.run(until: .now + 0.2) }
 
+  @Test(arguments: [false, true])
+  func aFailedAutomaticBackupIsShownUntilTheScreenIsReopenedAfterASuccess(hasBackups: Bool) throws {
+    // 控えの日付の調べ先の差し替え
+    UserDefaults.standard.register(defaults: ["dataFolder": FileManager.default.temporaryDirectory.appending(path: UUID().uuidString).path])
+    let status = BackupStatus()
+    let backups = hasBackups ? [URL(filePath: "/nonexistent/copemane-2026-01-02.json")] : []
+    let actions = SettingsActions(
+      importFromMaccy: {}, backups: { backups }, restore: { _ in }, showFiles: {}, backupFailed: { status.failed })
+    let controller = SettingsWindowController(settings: settings(), actions: actions)
+    let window = try #require(controller.window)
+    // SwiftUI の Text は、アクセシビリティを使うアプリがあるときだけ読み取れる。
+    let wasEnhanced = isEnhancedUserInterface()
+    try setEnhancedUserInterface(true)
+    defer { try? setEnhancedUserInterface(wasEnhanced) }
+    let message = backupFailedMessage
+
+    for failed in [true, false] {
+      status.failed = failed
+      controller.open { _ in }
+      wait()
+      let shown = spokenTexts(try #require(window.contentView))
+      // spokenTexts が SwiftUI の Text を拾えないと「文が無い」が素通りするため、先に確かめる。
+      if !hasBackups { try #require(shown.contains(L10n.text("settings.backup.none"))) }
+      try #require(shown.contains(L10n.text("settings.universal")))
+      #expect(shown.contains(message) == failed, "失敗: \(failed)")
+      window.close()
+      wait()
+    }
+  }
+
+  @Test func theBackupFailureMessageFollowsTheStatusWhileTheScreenStaysOpen() throws {
+    let status = BackupStatus()
+    let actions = SettingsActions(importFromMaccy: {}, backups: { [] }, restore: { _ in }, showFiles: {}, backupFailed: { status.failed })
+    let controller = SettingsWindowController(settings: settings(), actions: actions)
+    let window = try #require(controller.window)
+    let wasEnhanced = isEnhancedUserInterface()
+    try setEnhancedUserInterface(true)
+    defer { try? setEnhancedUserInterface(wasEnhanced) }
+    controller.open { _ in }
+    defer { window.close() }
+
+    for failed in [false, true, false] {
+      status.failed = failed
+      wait()
+      let shown = spokenTexts(try #require(window.contentView))
+      try #require(shown.contains(L10n.text("settings.universal")))
+      #expect(shown.contains(backupFailedMessage) == failed, "失敗: \(failed)")
+    }
+  }
+
+  private var backupFailedMessage: String {
+    L10n.text("settings.backup.none") == "バックアップはまだありません"
+      ? "自動バックアップを作成できませんでした。Mac の空き容量と、保存場所のアクセス権を確認してください"
+      : "Could not back up automatically. Check free disk space and permissions for the data folder"
+  }
+
+  /// AXEnhancedUserInterface は、支援アプリが画面の詳しい情報を求めるときの切り替え。
+  private func isEnhancedUserInterface() -> Bool {
+    let selector = NSSelectorFromString("accessibilityAttributeValue:")
+    guard NSApplication.shared.responds(to: selector) else { return false }
+    return NSApplication.shared.perform(selector, with: "AXEnhancedUserInterface" as NSString)?.takeUnretainedValue() as? Bool ?? false
+  }
+
+  /// テストのプロセスの AXEnhancedUserInterface だけを切り替える。Mac の設定は変わらない。
+  private func setEnhancedUserInterface(_ isOn: Bool) throws {
+    let selector = NSSelectorFromString("accessibilitySetValue:forAttribute:")
+    try #require(NSApplication.shared.responds(to: selector), "AXEnhancedUserInterface を切り替えられない")
+    _ = NSApplication.shared.perform(selector, with: isOn as NSNumber, with: "AXEnhancedUserInterface" as NSString)
+  }
+
+  /// 画面の中の、読み上げられる文
+  ///
+  /// SwiftUI の要素は NSAccessibilityProtocol に準拠しないため、セレクタで読む。
+  private func spokenTexts(_ element: Any) -> [String] {
+    guard let element = element as? NSObject else { return [] }
+    func value(_ name: String) -> Any? {
+      let selector = NSSelectorFromString(name)
+      return element.responds(to: selector) ? element.perform(selector)?.takeUnretainedValue() : nil
+    }
+    let own = ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"].compactMap { value($0) as? String }
+    return own + (value("accessibilityChildren") as? [Any] ?? []).flatMap(spokenTexts)
+  }
+
   @Test func secondInstanceCannotTakeTheLock() throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }

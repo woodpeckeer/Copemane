@@ -1,6 +1,6 @@
 import AppKit
 import Combine
-import CopemaneCore
+@testable import CopemaneCore
 import KeyboardShortcuts
 import SwiftUI
 import Testing
@@ -569,6 +569,226 @@ extension AppEventTests {
       }
     }
 
+    // MARK: - ウインドウの切り替え
+
+    @Test(arguments: [("limit", "5"), ("imageLimit", "10")])
+    func resigningKeyRevertsATypedLimitAndKeepsTheHistory(name: String, typed: String) async throws {
+      try await onSettings { screen in
+        try screen.fillHistory()
+        let before = try screen.historyIDs()
+        _ = try await screen.retype(typed, into: name)
+        screen.window.resignKey()
+        try await wait()
+        #expect(screen.limit(name) == Screen.initialLimit(name))
+        #expect(try screen.historyIDs() == before)
+        #expect(try screen.text(of: name) == String(Screen.initialLimit(name)))
+      }
+    }
+
+    @Test(arguments: ["limit", "imageLimit"], FieldExit.allCases)
+    func aLimitTypedAfterReturningToTheWindowIsSavedOrCancelledAsUsual(name: String, exit: FieldExit) async throws {
+      try await onSettings { screen in
+        try screen.fillHistory()
+        let before = try screen.historyIDs()
+        let initial = Screen.initialLimit(name)
+        for trip in 1...2 {
+          _ = try await screen.retype(name == "limit" ? "5" : "10", into: name)
+          screen.window.resignKey()
+          try await wait()
+          screen.window.becomeKey()
+          try await wait()
+          #expect(screen.limit(name) == initial, "\(trip) 回目")
+          #expect(try screen.text(of: name) == String(initial), "\(trip) 回目")
+        }
+        _ = try await screen.retype("345", into: name)
+        switch exit {
+        case .return: try await screen.press(.return)
+        case .tab: try await screen.press(.tab)
+        case .close: screen.window.close()
+        case .escape: try await screen.press(.escape)
+        }
+        try await wait()
+        #expect(screen.limit(name) == (exit == .escape ? initial : 345))
+        if exit == .escape { #expect(try screen.text(of: name) == String(initial)) }
+        #expect(try screen.historyIDs() == before)
+      }
+    }
+
+    @Test(arguments: ["limit", "imageLimit"])
+    func resigningKeyWithAnEmptiedLimitShowsTheSavedNumber(name: String) async throws {
+      try await onSettings { screen in
+        try screen.fillHistory()
+        let before = try screen.historyIDs()
+        _ = try await screen.retype("", into: name)
+        screen.window.resignKey()
+        try await wait()
+        #expect(screen.limit(name) == Screen.initialLimit(name))
+        #expect(try screen.historyIDs() == before)
+        #expect(try screen.text(of: name) == String(Screen.initialLimit(name)))
+      }
+    }
+
+    @Test(arguments: [("limit", "5"), ("imageLimit", "10")])
+    func closingAfterResigningKeyKeepsTheSavedLimit(name: String, typed: String) async throws {
+      try await onSettings { screen in
+        try screen.fillHistory()
+        let before = try screen.historyIDs()
+        _ = try await screen.retype(typed, into: name)
+        screen.window.resignKey()
+        try await wait()
+        screen.window.close()
+        try await wait()
+        #expect(screen.limit(name) == Screen.initialLimit(name))
+        #expect(try screen.historyIDs() == before)
+        screen.controller.open { _ in }
+        try await wait()
+        #expect(try screen.text(of: name) == String(Screen.initialLimit(name)))
+      }
+    }
+
+    @Test func resigningAndBecomingKeyWithoutAFocusedFieldChangesNothing() async throws {
+      try await onSettings { screen in
+        try screen.fillHistory()
+        let before = try screen.historyIDs()
+        screen.window.makeFirstResponder(nil)
+        try await wait()
+        screen.window.resignKey()
+        try await wait()
+        screen.window.becomeKey()
+        try await wait()
+        for name in ["limit", "imageLimit"] {
+          #expect(screen.limit(name) == Screen.initialLimit(name), "\(name)")
+          #expect(try screen.text(of: name) == String(Screen.initialLimit(name)), "\(name)")
+        }
+        #expect(try screen.historyIDs() == before)
+      }
+    }
+
+    @Test(arguments: ["limit", "imageLimit"], [FieldExit.return, .close])
+    func returnOrClosingSavesTheTypedLimit(name: String, exit: FieldExit) async throws {
+      try await onSettings { screen in
+        _ = try await screen.retype("345", into: name)
+        #expect(screen.limit(name) == Screen.initialLimit(name))
+        if exit == .close { screen.window.close() } else { try await screen.press(.return) }
+        try await wait()
+        #expect(screen.limit(name) == 345)
+      }
+    }
+
+    @Test(arguments: ["limit", "imageLimit"], [false, true])
+    func resigningKeyWhileClosingStillSavesTheTypedLimit(name: String, composing: Bool) async throws {
+      try await onSettings { screen in
+        if composing { try await screen.compose("345", into: name) } else { _ = try await screen.retype("345", into: name) }
+        var resigned = 0
+        // 画面に出ないテストのウインドウでは、実物が閉じる途中に呼ぶ resignKey() をテストが呼ぶ。
+        let observer = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: screen.window, queue: nil) { _ in
+          MainActor.assumeIsolated {
+            resigned += 1
+            screen.window.resignKey()
+          }
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        screen.window.close()
+        try await wait()
+        #expect(resigned == 1)
+        #expect(screen.limit(name) == 345)
+      }
+    }
+
+    @Test(arguments: [("limit", "5"), ("imageLimit", "10")])
+    func resigningKeyStillRevertsAfterTheWindowIsClosedAndReopened(name: String, typed: String) async throws {
+      try await onSettings { screen in
+        try screen.fillHistory()
+        let before = try screen.historyIDs()
+        _ = try await screen.retype("345", into: name)
+        screen.window.close()
+        try await wait()
+        try #require(screen.limit(name) == 345)
+        screen.controller.open { _ in }
+        try await wait()
+        _ = try await screen.retype(typed, into: name)
+        screen.window.resignKey()
+        try await wait()
+        #expect(screen.limit(name) == 345)
+        #expect(try screen.historyIDs() == before)
+        #expect(try screen.text(of: name) == "345")
+      }
+    }
+
+    @Test(arguments: [("limit", "5"), ("imageLimit", "10")])
+    func closingAfterResigningKeyDiscardsALimitStillBeingComposed(name: String, typed: String) async throws {
+      try await onSettings { screen in
+        try screen.fillHistory()
+        let before = try screen.historyIDs()
+        try await screen.compose(typed, into: name)
+        screen.window.resignKey()
+        try await wait()
+        screen.window.close()
+        try await wait()
+        #expect(screen.limit(name) == Screen.initialLimit(name))
+        #expect(try screen.historyIDs() == before)
+      }
+    }
+
+    @Test(arguments: [("limit", "5"), ("imageLimit", "10")])
+    func leavingAFieldAfterReturningDiscardsALimitStillBeingComposed(name: String, typed: String) async throws {
+      try await onSettings { screen in
+        try screen.fillHistory()
+        let before = try screen.historyIDs()
+        try await screen.compose(typed, into: name)
+        screen.window.resignKey()
+        try await wait()
+        screen.window.becomeKey()
+        try await wait()
+        try await screen.press(.tab)
+        #expect(screen.limit(name) == Screen.initialLimit(name))
+        #expect(try screen.historyIDs() == before)
+        #expect(try screen.text(of: name) == String(Screen.initialLimit(name)))
+      }
+    }
+
+    @Test(arguments: [("limit", "5"), ("imageLimit", "10")], [false, true])
+    func closingWhileDiscardingInputKeepsTheSavedLimit(field: (name: String, typed: String), composing: Bool) async throws {
+      try await onSettings { screen in
+        try screen.fillHistory()
+        let before = try screen.historyIDs()
+        if composing { try await screen.compose(field.typed, into: field.name) } else { _ = try await screen.retype(field.typed, into: field.name) }
+        screen.window.closeDiscardingInput()
+        try await wait()
+        #expect(screen.closed == 1)
+        #expect(screen.limit(field.name) == Screen.initialLimit(field.name))
+        #expect(try screen.historyIDs() == before)
+        screen.controller.open { _ in }
+        try await wait()
+        #expect(try screen.text(of: field.name) == String(Screen.initialLimit(field.name)))
+      }
+    }
+
+    @Test(arguments: ["limit", "imageLimit"], FieldExit.allCases)
+    func aLimitTypedAfterAnAbandonedCompositionIsSavedOrCancelledAsUsual(name: String, exit: FieldExit) async throws {
+      try await onSettings { screen in
+        try screen.fillHistory()
+        let before = try screen.historyIDs()
+        let initial = Screen.initialLimit(name)
+        try await screen.compose(name == "limit" ? "5" : "10", into: name)
+        screen.window.resignKey()
+        try await wait()
+        screen.window.becomeKey()
+        try await wait()
+        _ = try await screen.retype("345", into: name)
+        switch exit {
+        case .return: try await screen.press(.return)
+        case .tab: try await screen.press(.tab)
+        case .close: screen.window.close()
+        case .escape: try await screen.press(.escape)
+        }
+        try await wait()
+        #expect(screen.limit(name) == (exit == .escape ? initial : 345))
+        if exit == .escape { #expect(try screen.text(of: name) == String(initial)) }
+        #expect(try screen.historyIDs() == before)
+      }
+    }
+
     // MARK: - Esc
 
     @Test(arguments: ["login", "theme:simple", "brightness", "universal", "remove#0", "add", "import", "restore", "showFiles", "none"])
@@ -747,6 +967,9 @@ enum SettingsKey {
   }
 }
 
+/// 上限の欄に数を打った後の、確定か取り消しの操作
+enum FieldExit: CaseIterable { case `return`, tab, close, escape }
+
 struct Calls: Equatable, Sendable {
   var imports = 0
   var shows = 0
@@ -864,6 +1087,37 @@ private final class Screen {
     editor.insertText(text, replacementRange: editor.selectedRange())
     try await wait()
     return editor
+  }
+
+  // MARK: 上限と履歴
+
+  static func initialLimit(_ name: String) -> Int { name == "limit" ? 200 : 500 }
+
+  func limit(_ name: String) -> Int { name == "limit" ? settings.rules.limit : settings.imageMegabytes }
+
+  func text(of name: String) throws -> String { try #require(try part(name) as? NSTextField).stringValue }
+
+  /// 架空の履歴
+  ///
+  /// 画像は合計 18 MB で、画像の上限を下限の 10 MB まで下げると消える画像が出る。
+  func fillHistory() throws {
+    for i in 0..<20 { try store.addItem(name: "", body: "架空の文字 \(i)", to: ItemGroup.unregisteredID, now: .now + Double(i)) }
+    for i in 0..<3 {
+      let image = ImageContent(png: Data(repeating: UInt8(i), count: 6_000_000), thumbnail: Data(), width: 10 + i, height: 10)
+      try store.addImage(image, name: "", to: ItemGroup.unregisteredID, now: .now + Double(100 + i))
+    }
+  }
+
+  func historyIDs() throws -> [Int64] { try store.rows(in: .history, query: "").map(\.id) }
+
+  /// 日本語入力の変換中にする打ち直し
+  func compose(_ text: String, into name: String) async throws {
+    try focus(name)
+    let editor = try #require((try part(name) as? NSTextField)?.currentEditor() as? NSTextView)
+    editor.selectAll(nil)
+    editor.setMarkedText(text, selectedRange: NSRange(location: text.utf16.count, length: 0), replacementRange: editor.selectedRange())
+    try await wait()
+    try #require(editor.hasMarkedText(), "変換中にならない")
   }
 
   // MARK: キー

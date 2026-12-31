@@ -662,6 +662,8 @@ final class MainModel {
       return true
     } catch {
       lastFailure = error
+      // 操作の対象がすでに削除されていた場合に、一覧から消す。
+      reload()
       report(error)
       return false
     }
