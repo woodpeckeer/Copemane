@@ -34,19 +34,79 @@ import Testing
     cell.layoutSubtreeIfNeeded()
     controller.items.handleClick(row: firstRow, at: controller.items.table.convert(NSPoint(x: x, y: cell.bounds.midY), from: cell))
   }
+  private func doubleClick(x: CGFloat) throws {
+    try click(x: x)
+    controller.items.handleDoubleClick()
+  }
   private func press(_ characters: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = []) -> Bool {
     controller.handle(NSEvent.keyEvent(
       with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil,
       characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!)
   }
 
-  @Test func singleClickOnNameOrBodyStartsEditing() throws {
+  @Test func singleClickOnNameOrBodyOnlySelects() throws {
+    let ids = try addThree()
+    let bodyX = try cell().leading + ItemCell.nameWidth(in: cell().bounds.width) + 20
+    for x in [try cell().leading + 5, bodyX] {
+      model.select(rowID: ids[1])
+      try click(x: x)
+      #expect(model.editing == nil)
+      #expect(model.selectedIDs == [ids[0]])
+    }
+  }
+
+  @Test func singleClickMakesTheKeysWorkOnTheItems() throws {
+    model.focus = .groups
     try click(x: cell().leading + 5)
+    #expect(model.focus == .items)
+    model.focus = .search
+    try click(x: cell().leading + 5)
+    #expect(model.focus == .search)
+  }
+
+  @Test func doubleClickOnNameOrBodyStartsEditing() throws {
+    try doubleClick(x: cell().leading + 5)
     #expect(model.editing == .item(model.rows[0].id, .name))
     model.perform(.cancelEdit)
     let width = try cell().bounds.width
-    try click(x: cell().leading + ItemCell.nameWidth(in: width) + 20)
+    try doubleClick(x: cell().leading + ItemCell.nameWidth(in: width) + 20)
     #expect(model.editing == .item(model.rows[0].id, .body))
+  }
+
+  /// 開いていた編集の欄が閉じて行がずれると、2 回目は別の行に当たる。
+  @Test func doubleClickEditsTheRowOfTheFirstClickAfterTheRowsMove() throws {
+    let ids = try addThree()
+    model.perform(.editName)
+    controller.items.editor.nameField.stringValue = "直した名前"
+    controller.view.layoutSubtreeIfNeeded()
+    let table = controller.items.table
+    let cell = try #require(table.view(atColumn: 0, row: 1, makeIfNecessary: true) as? ItemCell)
+    cell.layoutSubtreeIfNeeded()
+    controller.items.handleClick(row: 1, at: table.convert(NSPoint(x: cell.leading + 5, y: cell.bounds.midY), from: cell))
+    table.selectRowIndexes([2], byExtendingSelection: false)
+    controller.items.handleDoubleClick()
+    #expect(try store.item(ids[0])?.name == "直した名前")
+    #expect(model.editing == .item(ids[1], .name))
+  }
+
+  @Test func doubleClickKeepsTheEditThatCannotBeSaved() throws {
+    let ids = try addThree()
+    model.perform(.editName)
+    controller.items.editor.nameField.stringValue = ""
+    controller.items.editor.bodyView.string = ""
+    controller.view.layoutSubtreeIfNeeded()
+    let table = controller.items.table
+    controller.items.handleClick(row: 1, at: NSPoint(x: 60, y: table.rect(ofRow: 1).midY))
+    controller.items.handleDoubleClick()
+    #expect(model.editing == .item(ids[0], .name))
+  }
+
+  @Test func doubleClickInTheMultipleSelectionEditsTheClickedOne() throws {
+    let ids = try addThree()
+    model.perform(.selectAll)
+    try doubleClick(x: cell().leading + 5)
+    #expect(model.selectedIDs == [ids[0]])
+    #expect(model.editing == .item(ids[0], .name))
   }
 
   @Test func headingsAreSkippedByNumbersAndSelection() throws {
@@ -221,7 +281,6 @@ import Testing
   @Test func plainClickEndsTheMultipleSelectionWithoutEditing() throws {
     let ids = try addThree()
     model.perform(.selectAll)
-    controller.items.table.hadMultipleSelection = true
     try click(x: cell().leading + 5)
     #expect(model.selectedIDs == [ids[0]])
     #expect(model.editing == nil)
@@ -301,7 +360,7 @@ import Testing
   }
 
   @Test func theNameFieldAcceptsClicksWhileEditingTheBody() throws {
-    try click(x: cell().leading + ItemCell.nameWidth(in: cell().bounds.width) + 15)
+    try doubleClick(x: cell().leading + ItemCell.nameWidth(in: cell().bounds.width) + 15)
     #expect(model.editing == .item(model.rows[0].id, .body))
     let event = NSEvent.mouseEvent(
       with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
@@ -310,13 +369,19 @@ import Testing
     #expect(controller.items.table.validateProposedFirstResponder(controller.items.editor.nameField, for: event))
   }
 
-  @Test func clickOnMarginOrHistoryRowOnlySelects() throws {
-    try click(x: 3)
-    #expect(model.editing == nil)
-    model.select(scope: .history)
-    try click(x: ItemCell.leading + 5)
+  @Test func doubleClickOnMarginOnlySelects() throws {
+    try doubleClick(x: 3)
     #expect(model.editing == nil)
     #expect(model.status == nil)
+  }
+
+  @Test func doubleClickOnAHistoryRowTellsThatItCannotBeEdited() throws {
+    model.select(scope: .history)
+    try click(x: ItemCell.leading + 5)
+    #expect(model.status == nil)
+    controller.items.handleDoubleClick()
+    #expect(model.editing == nil)
+    #expect(model.status?.text == L10n.text("status.historyReadOnly"))
   }
 
   @Test func visibleRowsShowTheirNumber() throws {

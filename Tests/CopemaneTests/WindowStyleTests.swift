@@ -202,6 +202,7 @@ import Testing
     let cell = try #require(table.view(atColumn: 0, row: 1, makeIfNecessary: true) as? ItemCell)
     cell.layoutSubtreeIfNeeded()
     controller.items.handleClick(row: 1, at: table.convert(NSPoint(x: cell.leading + 5, y: cell.bounds.midY), from: cell))
+    controller.items.handleDoubleClick()
     #expect(model.editing == .item(model.rows[0].id, .name))
     model.perform(.cancelEdit)
 

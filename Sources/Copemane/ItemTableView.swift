@@ -57,6 +57,7 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
     table.delegate = self
     table.target = self
     table.action = #selector(clickRow)
+    table.doubleAction = #selector(doubleClickRow)
     table.registerForDraggedTypes([Self.dragType])
     table.setAccessibilityLabel(L10n.text("item.list"))
     table.menuEntries = { [weak self] row in self?.menuEntries(row) ?? [] }
@@ -254,14 +255,18 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
 
   // MARK: - クリック
 
+  /// 最後のクリックで押した項目と欄。欄の外を押したら nil。
+  private var clickedItemField: (id: Int64, field: MainModel.Field)?
+
   @objc private func clickRow() {
+    clickedItemField = nil
     // ⌘・⇧ を押したクリックの除外
     guard let event = NSApp.currentEvent, event.modifierFlags.isDisjoint(with: [.command, .shift]) else { return }
     handleClick(row: table.clickedRow, at: table.convert(event.locationInWindow, from: nil))
   }
 
   func handleClick(row: Int, at point: NSPoint) {
-    if table.hadMultipleSelection, let item = itemRow(at: row) { return model.select(rowID: item.id) }
+    clickedItemField = nil
     guard row != editingRow || row < 0, let item = itemRow(at: row),
       let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? ItemCell
     else { return model.commitEdit() }
@@ -271,7 +276,20 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
       guard model.editing == nil else { return }
     }
     model.select(rowID: item.id)
-    guard item.isRegistered, let field else { return }
+    // グループを操作した直後でも、⌘⌫ などのキー操作の対象を、クリックした項目にする。
+    if model.focus == .groups { model.focus = .items }
+    clickedItemField = field.map { (item.id, $0) }
+  }
+
+  @objc private func doubleClickRow() {
+    if table.isDoubleClick { handleDoubleClick() } else { clickRow() }
+  }
+
+  /// 1 回目に押した項目の編集。開いていた編集の欄が 1 回目で閉じて行がずれるため、2 回目の位置は使わない。
+  func handleDoubleClick() {
+    guard let (id, field) = clickedItemField else { return }
+    clickedItemField = nil
+    model.select(rowID: id)
     model.focus = .items
     model.perform(field == .name ? .editName : .editBody)
   }
@@ -436,7 +454,7 @@ final class ItemCell: NSTableCellView, SelectionColoring {
     needsLayout = true
   }
 
-  /// クリックで編集に入る欄。余白なら nil。
+  /// ダブルクリックで編集に入る欄。余白なら nil。
   func field(at point: NSPoint) -> MainModel.Field? {
     if !nameLabel.stringValue.isEmpty, (nameLabel.frame.minX...nameLabel.frame.maxX).contains(point.x) { return .name }
     guard thumbnailView.isHidden else { return nil }
@@ -498,17 +516,21 @@ final class FocusableTableView: NSTableView {
   /// 編集中に別の項目を押したら、true を返す。
   var endEditing: (Int) -> Bool = { _ in false }
   private var acceptsFocus = false
-  /// 最後に押す直前に、複数を選んでいたか。
-  var hadMultipleSelection = false
   /// 押した行。選択に反映したら nil に戻す。
   var pressedRow: Int?
+  /// 最後のクリックが、⌘・⇧ を押さないダブルクリックで、1 回目もこの一覧に届いていたか。
+  private(set) var isDoubleClick = false
+  private var lastUnmodifiedPressTime: TimeInterval?
 
   override func mouseDown(with event: NSEvent) {
     let isModified = !event.modifierFlags.isDisjoint(with: [.command, .shift])
     let row = row(at: convert(event.locationInWindow, from: nil))
+    // 操作の一覧（⌘K）を 1 回目で閉じると、項目の一覧には 2 回目だけが届く。
+    isDoubleClick = !isModified && event.clickCount == 2
+      && lastUnmodifiedPressTime.map { event.timestamp - $0 <= NSEvent.doubleClickInterval } == true
+    lastUnmodifiedPressTime = isModified ? nil : event.timestamp
     if isModified, endEditing(row) { return }
     pressedRow = row
-    hadMultipleSelection = selectedRowIndexes.count > 1
     super.mouseDown(with: event)
   }
 
