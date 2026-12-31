@@ -182,7 +182,7 @@ import Testing
     #expect(controller.items.editor.bodyView.string == "文字")
   }
 
-  @Test func clickingTheImageDoesNotEditTheValue() throws {
+  @Test func doubleClickingTheImageDoesNotEditTheValue() throws {
     try register()
     controller.view.layoutSubtreeIfNeeded()
     let table = controller.items.table
@@ -191,6 +191,7 @@ import Testing
     cell.layoutSubtreeIfNeeded()
     for x in stride(from: CGFloat(5), to: cell.bounds.width, by: 20) {
       controller.items.handleClick(row: row, at: table.convert(NSPoint(x: x, y: cell.bounds.midY), from: cell))
+      controller.items.handleDoubleClick()
       #expect(model.editing == nil || model.editing == .item(model.rows[0].id, .name))
       model.perform(.cancelEdit)
     }
