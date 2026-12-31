@@ -83,6 +83,12 @@ Copemane needs Full Disk Access to read Maccy data. Without it, Copemane opens F
 - If the automatic backup fails, the menu bar icon shows "!". Settings explains what to check
 - If the data cannot be opened and a backup is restored, the original file stays in the same folder as `copemane.sqlite.broken-<time>`. It contains your history, so delete it when you no longer need it
 
+## Support
+
+Donations are welcome through [GitHub Sponsors](https://github.com/sponsors/woodpeckeer). All features work whether or not you donate.
+
+After you copy 30 items and close the list, Copemane shows a small window asking for a donation. If you close it, it can appear again after 90 days. It never appears again if you check "Don’t show this again" before closing it, or open the donation page.
+
 ## Development
 
 ```bash
@@ -94,12 +100,6 @@ To try a build without touching your data, use another data folder:
 ```bash
 open -n build/Copemane.app --args -dataFolder "$(mktemp -d)"
 ```
-
-## Support
-
-Donations are welcome through [GitHub Sponsors](https://github.com/sponsors/woodpeckeer). All features work whether or not you donate.
-
-After you copy 30 items and close the list, Copemane shows a small window asking for a donation. If you close it, it can appear again after 90 days. It never appears again if you check "Don’t show this again" before closing it, or open the donation page.
 
 ## License
 

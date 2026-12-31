@@ -237,7 +237,7 @@ extension AppEventTests {
     }
 
     @Test func onlyAClickLetsThePanelTakeTheKeyboard() throws {
-      // 画面に出すと、テスト中の Mac のキー入力を受け取ってしまう。
+      // Mac のキー入力を受け取らないよう、画面に表示しない。
       let panel = SponsorPanel(openPage: {}, onClose: { _ in })
       #expect(!panel.canBecomeKey)
       panel.sendEvent(try #require(NSEvent.mouseEvent(

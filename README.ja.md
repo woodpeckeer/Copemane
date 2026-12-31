@@ -84,6 +84,12 @@ Maccy のデータを読むには、Copemane のフルディスクアクセス�
 
 パスワード管理アプリが「残さない」印を付けた内容は記録しない。印を付けないアプリは、設定の「記録しないアプリ」に追加する。
 
+## 開発の応援
+
+[GitHub Sponsors](https://github.com/sponsors/woodpeckeer) で寄付を受け付けている。寄付しなくても、すべての機能を使える。
+
+項目を 30 回コピーした後、一覧を閉じると、寄付をお願いする小さなウインドウを表示する。閉じると、次に表示するのは 90 日後以降。「今後表示しない」にチェックを付けて閉じるか、寄付ページを開くと、以後は表示しない。
+
 ## 開発
 
 ```bash
@@ -99,12 +105,6 @@ open -n build/Copemane.app --args -dataFolder "$(mktemp -d)"
 試している間にコピーした文字と画像も、試験用の場所に記録する。
 
 アプリのアイコンは `Resources/AppIcon.icon` で、Xcode に付属する Icon Composer で開いて直せる。`scripts/build-app.sh` がアプリに組み込む。メニューバーのアイコンは `Sources/Copemane/Resources/MenuBarIcon.svg`。
-
-## 開発の応援
-
-[GitHub Sponsors](https://github.com/sponsors/woodpeckeer) で寄付を受け付けている。寄付しなくても、すべての機能を使える。
-
-項目を 30 回コピーした後、一覧を閉じると、寄付をお願いする小さなウインドウを表示する。閉じると、次に表示するのは 90 日後以降。「今後表示しない」にチェックを付けて閉じるか、寄付ページを開くと、以後は表示しない。
 
 ## ライセンス
 

@@ -1,7 +1,7 @@
 import AppKit
 
 extension NSStatusBarButton {
-  /// 履歴の記録を一時停止しているかと、自動バックアップに失敗しているかの表示
+  /// 記録の一時停止と、自動バックアップの失敗の表示
   func show(isPaused: Bool, backupFailed: Bool = false) {
     // 外部アプリ向けの識別名
     setAccessibilityIdentifier("Copemane.StatusItem")

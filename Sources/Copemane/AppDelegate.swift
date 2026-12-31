@@ -60,7 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     return true
   }
 
-  /// チェックボックスの状態を記録するため、寄付のお願いを閉じてから終了する。
+  /// 寄付のお願いの「今後表示しない」の記録
   func applicationWillTerminate(_ notification: Notification) { sponsorPrompt.panel?.close() }
 
   // MARK: - 組み立て
