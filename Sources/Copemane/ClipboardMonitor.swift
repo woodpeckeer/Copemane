@@ -39,7 +39,7 @@ final class ClipboardMonitor {
     RunLoop.main.add(timer, forMode: .common)
     self.timer = timer
 
-    // 確認の間隔より早く切り替えても、記録しないアプリでのコピーを見逃さない。
+    // 切り替える直前のコピーも、記録しないアプリのものか調べる。
     appSwitchObserver = NSWorkspace.shared.notificationCenter.addObserver(
       forName: NSWorkspace.didDeactivateApplicationNotification, object: nil, queue: .main
     ) { [weak self] notification in
@@ -55,7 +55,7 @@ final class ClipboardMonitor {
     appSwitchObserver = nil
   }
 
-  /// 切り替えの前後のどちらでコピーしたかは区別できないため、どちらかが記録しないアプリなら記録しない。
+  /// コピーが切り替えの前か後かは区別できないため、両方を調べる。
   func check(previousApp: String? = nil) {
     guard pasteboard.changeCount != lastChangeCount else { return }
     lastChangeCount = pasteboard.changeCount

@@ -22,8 +22,9 @@ public struct Backup: Sendable {
     var items: [SavedItem]
     var sorts: [String: String]
 
-    /// 同じ内容かを比べるための値。使った回数と、並べ方の設定の違いは無視する。
+    /// 同じ内容かを比べるための値
     var digest: Data? {
+      // 使った回数と、並べ方の設定の違いは無視する。
       var copy = self
       for index in copy.items.indices { copy.items[index].useCount = 0 }
       copy.sorts = [:]
@@ -154,7 +155,7 @@ public struct Backup: Sendable {
   /// 空のデータは残さない。控えから戻したまま変えていないデータは、前回の復元の前のデータがあれば、上書きしない。
   /// グループだけのデータは、前回の復元の前に残した項目があれば、上書きしない。
   private func keeps(_ current: Contents) -> Bool {
-    // 続けて復元したとき、最初の復元の前のデータを、控えから戻したデータで上書きしない。
+    // 続けて復元しても、最初の復元の前のデータを残す。
     // 控えの画像が無いか壊れていれば、正常な画像は今のデータにしか無いため残す。
     let hasImages = current.items.compactMap(\.image).allSatisfy { Self.image($0, in: images) != nil }
     if beforeRestore != nil, hasImages, let digest = current.digest, digest == (try? Data(contentsOf: restoredDigestFile)) { return false }

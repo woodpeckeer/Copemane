@@ -394,7 +394,7 @@ extension Store {
         arguments: [groupID, position, item.copiedAt.timeIntervalSince1970, item.id]
       )
     } else {
-      // 削除の後に同じ中身がコピーされていても、一覧に 2 つ並べない。名前を付けた履歴は残す。
+      // 同じ中身の履歴と並べない。名前を付けた履歴は残す。
       try db.execute(sql: "DELETE FROM item WHERE groupID = ? AND bodyHash = ? AND name = ''", arguments: [ItemGroup.unregisteredID, hash(item)])
       try Self.insert(item, groupID: groupID, position: position, db)
     }

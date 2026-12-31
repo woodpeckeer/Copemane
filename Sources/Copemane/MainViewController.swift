@@ -393,7 +393,7 @@ final class MainViewController: NSViewController, NSSearchFieldDelegate {
   }
 
   @objc private func chooseSort() {
-    // 編集を終えるとメニューの選択が今の並び順に戻るため、先に読む。
+    // 編集を終えるとメニューの選択が戻るため、先に読む。
     let mode = Self.sortModes[sortButton.indexOfSelectedItem].0
     guard model.finishEditing() else { return refreshSort() }
     model.setSortMode(mode)
