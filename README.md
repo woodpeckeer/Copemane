@@ -89,7 +89,14 @@ Copemane needs Full Disk Access to read Maccy data. Without it, Copemane opens F
 - Data stays in `~/Library/Application Support/Copemane/`. **It is not encrypted**
 - Content that password managers mark as concealed is not recorded. Add apps that do not mark it to "Apps not recorded" in Settings
 - `Backups/` keeps up to seven backups of your saved items, made at most once a day. An item you delete stays in older backups until they are replaced
+- If the automatic backup fails, the menu bar icon shows "!". Settings explains what to check
 - If the data cannot be opened and a backup is restored, the original file stays in the same folder as `copemane.sqlite.broken-<time>`. It contains your history, so delete it when you no longer need it
+
+## Support
+
+Donations are welcome through [GitHub Sponsors](https://github.com/sponsors/woodpeckeer). All features work whether or not you donate.
+
+After you copy 30 items and close the list, Copemane shows a small window asking for a donation. If you close it, it can appear again after 90 days. It never appears again if you check "Don’t show this again" before closing it, or open the donation page.
 
 ## Development
 

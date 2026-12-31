@@ -1,7 +1,7 @@
 import AppKit
 import KeyboardShortcuts
 
-/// 設定の画面のキー操作
+/// 設定の画面と寄付のお願いのキー操作
 ///
 /// macOS の標準の Tab は、「キーボードナビゲーション」がオフの間、入力欄にしか移らないため、アプリが移す。
 @MainActor
@@ -47,11 +47,12 @@ final class SettingsKeyNavigation {
     return true
   }
 
-  /// 上から順
+  /// 上から順。同じ高さなら左から順
   private var tabStops: [NSControl] {
     guard let content = window.contentView else { return [] }
     func verticalPosition(_ control: NSControl) -> CGFloat { control.convert(control.bounds, to: nil).midY }
-    return Self.controls(in: content).sorted { verticalPosition($0) > verticalPosition($1) }
+    func leftEdge(_ control: NSControl) -> CGFloat { control.convert(control.bounds, to: nil).minX }
+    return Self.controls(in: content).sorted { (verticalPosition($0), -leftEdge($0)) > (verticalPosition($1), -leftEdge($1)) }
   }
 
   private static func controls(in view: NSView) -> [NSControl] {
