@@ -64,6 +64,8 @@ final class MainModel {
   var historyLimit: () -> Int = { .max }
   var historyImageBytes: () -> Int = { .max }
   var onTogglePause: () -> Void = {}
+  /// 項目をクリップボードにコピーできたときの処理
+  var onCopy: () -> Void = {}
   /// 欄に見えている文字を、draftName と draftBody に入れる。
   var readDraft: () -> Void = {}
 
@@ -347,7 +349,7 @@ final class MainModel {
       showError("status.imagesOneByOne")
       return false
     }
-    return attempt {
+    let isCopied = attempt {
       if hasImage {
         guard let png = try store.imageData(ids[0]) else { throw StoreError.notFound }
         writer.write(png: png, to: pasteboard)
@@ -357,6 +359,8 @@ final class MainModel {
       // クリップボードには載せ終えているため、使った回数の保存に失敗しても成功とする。
       try? store.countUse(ids)
     }
+    if isCopied { onCopy() }
+    return isCopied
   }
 
   /// 改行でつなぐ。改行で終わる中身の後には、改行を重ねない。

@@ -22,7 +22,7 @@ extension AppEventTests {
 
     static let allParts = [
       "shortcut", "login", "theme:simple", "brightness", "limit", "imageLimit", "universal",
-      "remove#0", "remove#1", "add", "import", "restore", "showFiles",
+      "remove#0", "remove#1", "add", "import", "restore", "showFiles", "sponsor",
     ]
 
     @Test func tabVisitsEveryPartFromTopToBottomAndWrapsToTheFirst() async throws {
@@ -51,7 +51,7 @@ extension AppEventTests {
       }
     }
 
-    @Test(arguments: [("showFiles", false, "shortcut"), ("shortcut", true, "showFiles")])
+    @Test(arguments: [("sponsor", false, "shortcut"), ("shortcut", true, "sponsor")])
     func tabAtEitherEndWrapsAround(start: String, backwards: Bool, expected: String) async throws {
       try await onSettings { screen in
         try screen.focus(start)
@@ -61,7 +61,7 @@ extension AppEventTests {
       }
     }
 
-    @Test(arguments: [(false, "login"), (true, "showFiles")])
+    @Test(arguments: [(false, "login"), (true, "sponsor")])
     func theShortcutFieldCanBeLeftWithoutChangingTheShortcut(backwards: Bool, expected: String) async throws {
       let before = KeyboardShortcuts.getShortcut(for: .toggle)
       try await onSettings { screen in
@@ -127,7 +127,7 @@ extension AppEventTests {
     }
 
     @Test func partsThatDoNotExistAreSkipped() async throws {
-      let expected = ["shortcut", "login", "theme:simple", "brightness", "limit", "imageLimit", "universal", "add", "import", "showFiles"]
+      let expected = ["shortcut", "login", "theme:simple", "brightness", "limit", "imageLimit", "universal", "add", "import", "showFiles", "sponsor"]
       try await onSettings(apps: [], backups: []) { screen in
         try screen.focus("shortcut")
         try await wait()
@@ -166,7 +166,7 @@ extension AppEventTests {
       }
     }
 
-    @Test(arguments: [(false, "shortcut"), (true, "showFiles")])
+    @Test(arguments: [(false, "shortcut"), (true, "sponsor")])
     func tabWithNoEarlierFocusStartsFromAnEnd(backwards: Bool, expected: String) async throws {
       // フォーカスの無いウインドウ
       try await onSettings(prepared: false) { screen in
@@ -180,7 +180,7 @@ extension AppEventTests {
     @Test func withoutFocusSpaceAndArrowsDoNothingAndShiftTabGoesBeforeTheLastFocusedPart() async throws {
       try await onSettings { screen in
         try screen.focus("universal")
-        for expected in ["remove#0", "remove#1", "add", "import", "restore", "showFiles"] {
+        for expected in ["remove#0", "remove#1", "add", "import", "restore", "showFiles", "sponsor"] {
           try await screen.press(.tab)
           try #require(screen.focused == expected, "Tab で順に移らない")
         }
@@ -195,7 +195,7 @@ extension AppEventTests {
         #expect(screen.settings.rules == rules)
         #expect(screen.settings.style == style)
         try await screen.press(.tab, .shift)
-        #expect(screen.focused == "restore")
+        #expect(screen.focused == "showFiles")
       }
     }
 
@@ -337,7 +337,7 @@ extension AppEventTests {
       }
     }
 
-    @Test(arguments: [("import", Calls(imports: 1)), ("showFiles", Calls(shows: 1))])
+    @Test(arguments: [("import", Calls(imports: 1)), ("showFiles", Calls(shows: 1)), ("sponsor", Calls(sponsors: 1))])
     func spaceRunsAButtonOnceEvenWhenHeldDown(name: String, expected: Calls) async throws {
       try await onSettings { screen in
         try screen.focus(name)
@@ -973,6 +973,7 @@ enum FieldExit: CaseIterable { case `return`, tab, close, escape }
 struct Calls: Equatable, Sendable {
   var imports = 0
   var shows = 0
+  var sponsors = 0
   var restored: [URL] = []
 }
 
@@ -996,7 +997,8 @@ private final class Screen {
     let record = Record()
     let actions = SettingsActions(
       importFromMaccy: { record.calls.imports += 1 }, backups: { backups },
-      restore: { record.calls.restored.append($0) }, showFiles: { record.calls.shows += 1 })
+      restore: { record.calls.restored.append($0) }, showFiles: { record.calls.shows += 1 },
+      openSponsorPage: { record.calls.sponsors += 1 })
     controller = SettingsWindowController(settings: settings, actions: actions)
     window = try #require(controller.window as? EscapableWindow)
     if prepared {
@@ -1056,7 +1058,7 @@ private final class Screen {
     case let button as NSButton where button.title == L10n.text("settings.ignored.remove"):
       return "remove#\(row(in: views.filter { ($0 as? NSButton)?.title == button.title }))"
     case let button as NSButton:
-      for (key, name) in [("settings.ignored.add", "add"), ("settings.import", "import"), ("settings.showFiles", "showFiles")]
+      for (key, name) in [("settings.ignored.add", "add"), ("settings.import", "import"), ("settings.showFiles", "showFiles"), ("sponsor.open", "sponsor")]
       where button.title == L10n.text(key) { return name }
       return "\(type(of: view))"
     default:

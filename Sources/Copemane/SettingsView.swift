@@ -11,6 +11,7 @@ struct SettingsActions {
   let restore: (URL) -> Void
   let showFiles: () -> Void
   var backupFailed: () -> Bool = { false }
+  var openSponsorPage: () -> Void = {}
 }
 
 /// 直近の自動バックアップの結果。設定の画面を開いている間も、変化を表示に反映する。
@@ -138,6 +139,9 @@ struct SettingsView: View {
 
   var body: some View {
     Form {
+      if actions.backupFailed() {
+        Section { Label(L10n.text("settings.backup.failed"), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red) }
+      }
       Section(L10n.text("settings.general")) {
         KeyboardShortcuts.Recorder(L10n.text("settings.shortcut"), name: .toggle)
         Toggle(L10n.text("settings.login"), isOn: Binding(get: { opensAtLogin }, set: setOpensAtLogin))
@@ -173,8 +177,10 @@ struct SettingsView: View {
       Section(L10n.text("settings.data")) {
         PushButton(title: L10n.text("settings.import"), action: actions.importFromMaccy)
         backupMenu
-        if actions.backupFailed() { Text(L10n.text("settings.backup.failed")).foregroundStyle(.red) }
         PushButton(title: L10n.text("settings.showFiles"), action: actions.showFiles)
+      }
+      Section(L10n.text("settings.sponsor")) {
+        PushButton(title: L10n.text("sponsor.open"), action: actions.openSponsorPage)
       }
     }
     .formStyle(.grouped)

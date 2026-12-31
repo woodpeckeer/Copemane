@@ -17,10 +17,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var lock: InstanceLock?
   private var parts: Parts?
   private var statusItem: NSStatusItem?
+  private lazy var statusMenu = StatusMenu(target: self, actions: StatusMenu.Actions(
+    open: #selector(openPanel), togglePause: #selector(togglePause), openSettings: #selector(openSettings), quit: #selector(quit)))
   private var backupTimer: Timer?
   private var settingsWindow: SettingsWindowController?
   private var isImporting = false
   private let backupStatus = BackupStatus()
+  private lazy var sponsorPrompt = SponsorPrompt(
+    reminder: SponsorReminder(defaults: .standard), isMainPanelOpen: { [weak self] in self?.parts?.panel.isOpen == true },
+    openBrowser: {
+      if NSWorkspace.shared.open(SponsorPanel.page) { return true }
+      AppDelegate.log.error("寄付のページを開けない")
+      return false
+    })
 
   private struct Parts {
     let store: Store
@@ -51,6 +60,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     return true
   }
 
+  /// チェックボックスの状態を記録するため、寄付のお願いを閉じてから終了する。
+  func applicationWillTerminate(_ notification: Notification) { sponsorPrompt.panel?.close() }
+
   // MARK: - 組み立て
 
   private func start(with store: Store) {
@@ -74,6 +86,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     model.onQuit = { NSApp.terminate(nil) }
     model.onImport = { [weak self] in self?.importFromMaccy() }
     model.onOpenPrivacySettings = { [weak self] in self?.openPrivacySettings(.pasteboard) }
+    model.onCopy = { [weak self] in self?.sponsorPrompt.didCopy() }
+    panel.onClose = { [weak self] in self?.sponsorPrompt.didCloseMainPanel() }
     monitor.onChange = { if panel.isOpen { model.reload() } }
     settings.onChange = { [weak self] in
       self?.updateStatusItem()
@@ -97,6 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private func backUp() {
     guard let store = parts?.store else { return }
     backupStatus.failed = !Self.backUp(files.backup, store: store, now: .now)
+    updateStatusItem()
   }
 
   /// 今日の控えを作り、失敗したら false を返す。不要な画像を消せないだけなら true を返す。
@@ -119,27 +134,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   private func makeStatusItem() {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    let menu = NSMenu()
-    let open = NSMenuItem(title: L10n.text("menu.open"), action: #selector(openPanel), keyEquivalent: "")
-    open.setShortcut(for: .toggle)
-    menu.items = [
-      open,
-      NSMenuItem(title: L10n.text("menu.pause"), action: #selector(togglePause), keyEquivalent: ""),
-      .separator(),
-      NSMenuItem(title: L10n.text("menu.settings"), action: #selector(openSettings), keyEquivalent: ""),
-      .separator(),
-      NSMenuItem(title: L10n.text("menu.quit"), action: #selector(quit), keyEquivalent: "q"),
-    ]
-    for menuItem in menu.items { menuItem.target = self }
-    item.menu = menu
+    item.menu = statusMenu.menu
     statusItem = item
     updateStatusItem()
   }
 
   private func updateStatusItem() {
     let isPaused = parts?.settings.rules.isPaused == true
-    statusItem?.button?.show(isPaused: isPaused)
-    statusItem?.menu?.items[1].state = isPaused ? .on : .off
+    statusItem?.button?.show(isPaused: isPaused, backupFailed: backupStatus.failed)
+    statusMenu.show(isPaused: isPaused, backupFailed: backupStatus.failed)
   }
 
   // メニューが閉じ終わってから開き、窓が入力を受け取れるようにする。
@@ -162,7 +165,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       backups: { [files] in ((try? files.backup.list()) ?? []) + [files.backup.beforeRestore].compactMap(\.self) },
       restore: { [weak self] in self?.restore($0) },
       showFiles: { [files] in NSWorkspace.shared.activateFileViewerSelecting([files.database]) },
-      backupFailed: { [backupStatus] in backupStatus.failed }
+      backupFailed: { [backupStatus] in backupStatus.failed },
+      openSponsorPage: { [weak self] in self?.sponsorPrompt.openPage() }
     )
     let window = settingsWindow ?? SettingsWindowController(settings: parts.settings, actions: actions)
     settingsWindow = window

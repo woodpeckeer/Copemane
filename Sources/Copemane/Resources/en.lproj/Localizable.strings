@@ -181,3 +181,11 @@
 "group.list" = "Groups";
 "item.list" = "Items";
 "status.failed" = "Could not finish. Please try again";
+"menu.backupFailed" = "Could Not Back Up Automatically…";
+"status.backupFailed" = "Could not back up automatically";
+"status.separator" = ", ";
+"settings.sponsor" = "Support";
+"sponsor.title" = "Support Copemane?";
+"sponsor.detail" = "If you find Copemane useful, a donation through GitHub Sponsors would be appreciated. All features keep working whether or not you donate.";
+"sponsor.open" = "Open Donation Page";
+"sponsor.hide" = "Don’t show this again";

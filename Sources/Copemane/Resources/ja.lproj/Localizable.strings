@@ -181,3 +181,11 @@
 "group.list" = "グループ";
 "item.list" = "項目";
 "status.failed" = "操作を完了できませんでした。もう一度実行してください";
+"menu.backupFailed" = "自動バックアップを作成できませんでした…";
+"status.backupFailed" = "自動バックアップを作成できませんでした";
+"status.separator" = "、";
+"settings.sponsor" = "開発の応援";
+"sponsor.title" = "Copemane の開発を応援しませんか";
+"sponsor.detail" = "Copemane が役に立っていたら、GitHub Sponsors で寄付していただけると嬉しいです。寄付しなくても、すべての機能をそのまま使えます。";
+"sponsor.open" = "寄付ページを開く";
+"sponsor.hide" = "今後表示しない";

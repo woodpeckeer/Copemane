@@ -11,6 +11,7 @@ final class PanelController: NSObject, NSWindowDelegate {
   private let model: MainModel
   private let defaults: UserDefaults
   private let panel: Panel
+  var onClose: () -> Void = {}
 
   var style: WindowStyle {
     didSet {
@@ -96,6 +97,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     controller.closePicker()
     controller.settingsButton.isHovered = false
     panel.orderOut(nil)
+    onClose()
   }
 
   /// 画面の中央より少し上に出す。

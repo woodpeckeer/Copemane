@@ -61,6 +61,16 @@ import Testing
     #expect(try store.item(id)?.useCount == 1)
   }
 
+  @Test func onCopyRunsOnlyWhenACopySucceeds() {
+    var copies = 0
+    model.onCopy = { copies += 1 }
+    for command in [Command.use, .copyKeepingOpen, .useNth(1)] { model.perform(command) }
+    #expect(copies == 3)
+    model.setQuery("無い語")
+    for command in [Command.use, .copyKeepingOpen, .useNth(1)] { model.perform(command) }
+    #expect(copies == 3)
+  }
+
   @Test func copyKeepsTheWindowOpen() {
     model.perform(.selectNext); model.perform(.copyKeepingOpen)
     #expect(copied == "二の中身")
