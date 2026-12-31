@@ -5,7 +5,7 @@ import Testing
 
 /// キー入力の対象にならないウインドウ
 ///
-/// アプリのウインドウはキー入力の対象になり、外れると閉じる。テスト中の Mac の操作と、互いに影響する。
+/// アプリのウインドウを使うと、テスト中の Mac の操作で閉じ、ほかのアプリへのキー入力も奪う。
 private final class NonKeyWindow: NSWindow {
   var controller: MainViewController?
 
@@ -53,7 +53,7 @@ final class OffscreenAppWindow {
 
   // MARK: - 操作
 
-  /// 最後のクリックの時刻。処理の遅れがダブルクリックの判定に響かないよう、実際の時刻を使わない。
+  /// 最後のクリックの時刻。処理の遅れがダブルクリックの判定に影響しないよう、実際の時刻を使わない。
   private var clickTime: TimeInterval = 1000
 
   func click(_ table: NSTableView, row: Int, count: Int = 1, flags: NSEvent.ModifierFlags = []) throws {
@@ -92,7 +92,7 @@ final class OffscreenAppWindow {
     try click(table, row: row, count: 2)
   }
 
-  /// ⌘ と文字のキー。番号ではなく文字で判定される。
+  /// ⌘ と文字のキー。アプリはキーコードではなく文字で判定する。
   func pressCommand(_ letter: String) throws { try press(0, .command, characters: letter) }
 
   func press(_ code: UInt16, _ flags: NSEvent.ModifierFlags = [], characters: String = "") throws {
@@ -110,7 +110,7 @@ final class OffscreenAppWindow {
 
   // MARK: - 表示の確認
 
-  /// 背景に選択の色が付いて見える、右の一覧の行
+  /// 画像で背景に選択の色が付いている、項目の一覧の行
   func highlightedRows() throws -> [Int] {
     let screenshot = try capture()
     func color(y: CGFloat) -> [UInt8] {
@@ -123,7 +123,7 @@ final class OffscreenAppWindow {
     }
   }
 
-  /// 表示中の絵が、一覧を作り直して全体を描き直した絵と同じか。
+  /// 表示中の画像が、一覧を作り直して全体を描き直した画像と同じか。
   func expectDisplayMatchesRedraw(_ step: String, sourceLocation: SourceLocation = #_sourceLocation) throws {
     let shown = try capture()
     if model.editing == nil {
@@ -137,7 +137,7 @@ final class OffscreenAppWindow {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     try shown.png().write(to: folder.appending(path: "shown.png"))
     try fresh.png().write(to: folder.appending(path: "fresh.png"))
-    Issue.record("\(step): 描き直した絵と違う範囲 \(area)、\(folder.path)", sourceLocation: sourceLocation)
+    Issue.record("\(step): 描き直した画像と違う範囲 \(area)、\(folder.path)", sourceLocation: sourceLocation)
   }
 
   private func redraw(_ view: NSView) {
@@ -152,7 +152,7 @@ final class OffscreenAppWindow {
     return NSRect(x: frame.minX, y: window.frame.height - frame.maxY, width: frame.width, height: frame.height)
   }
 
-  /// 元の大きさで続けて撮った 2 枚が、同じになるまで待つ。
+  /// 続けて撮った 2 枚が、同じ画像になるまで待つ。
   func capture() throws -> Screenshot {
     window.displayIfNeeded()
     CATransaction.flush()
@@ -160,6 +160,7 @@ final class OffscreenAppWindow {
     for _ in 0..<100 {
       RunLoop.main.run(until: .now + 0.05)
       let next = try Screenshot(of: window)
+      // Mission Control などで縮んでいる間は撮り直す。
       guard next.size == window.frame.size else { continue }
       if let last, last.difference(from: next, ignoring: caretArea) == nil { return next }
       last = next
@@ -168,17 +169,17 @@ final class OffscreenAppWindow {
   }
 }
 
-/// 表示が落ち着かず、絵を比べられない。
+/// 表示が変わり続け、画像を比べられない。
 struct UnstableDisplay: Error {}
 
-/// ウインドウの、実際に表示されている絵
+/// ウインドウの、実際に表示されている画像
 struct Screenshot {
   private let image: CGImage
   private let bytes: [UInt8]
 
   private typealias CreateImage = @convention(c) (CGRect, UInt32, CGWindowID, UInt32) -> Unmanaged<CGImage>?
 
-  /// ビューやレイヤーから作る絵には描き残しが写らないため、画面に出ている絵を撮る。
+  /// ビューやレイヤーから作る画像には描き残しが写らないため、表示中の画像を撮る。
   @MainActor init(of window: NSWindow) throws {
     // SDK では使用不可になっているため、dlsym で取り出す。自分のウインドウなら、画面収録の許可は要らない。
     let symbol = try #require(dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"))
@@ -201,7 +202,7 @@ struct Screenshot {
   /// 左上を原点とする位置の、赤・緑・青
   func color(x: Int, y: Int) -> [UInt8] { Array(bytes[(y * image.width + x) * 4..<(y * image.width + x) * 4 + 3]) }
 
-  /// 同じ色とみなす差。文字の輪郭の色は、描くたびに 0〜255 のうち 6 ほど変わる。
+  /// 同じ色とみなす差。文字の輪郭では、赤・緑・青の値（0〜255）が描くたびに 6 ほど変わる。
   static let tolerance = 16
 
   /// 色の違う範囲。同じなら nil。

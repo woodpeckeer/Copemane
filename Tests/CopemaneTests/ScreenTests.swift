@@ -4,7 +4,7 @@ import Testing
 @testable import Copemane
 
 extension AppEventTests {
-  /// ウインドウを操作し、操作のたびに、実際に表示されている絵を調べる。
+  /// ウインドウを操作し、操作のたびに、実際に表示されている画像を調べる。
   @MainActor
   @Suite(.serialized) struct ScreenTests {
     nonisolated static let styles = [Copemane.WindowStyle(theme: .simple, brightness: .light), Copemane.WindowStyle(theme: .drawer, brightness: .dark)]
@@ -59,7 +59,7 @@ extension AppEventTests {
       }
     }
 
-    /// 比べるたびに一覧を作り直すため、操作が続いたときだけの崩れは、最後に 1 回だけ比べて見つける。
+    /// 画像を比べると一覧が作り直されて描き残しが消えるため、続けて操作した後に 1 回だけ比べる。
     @Test(arguments: styles)
     func clickingItemsInARowLeavesOneHighlight(style: Copemane.WindowStyle) throws {
       let app = try openMailGroup(style)
