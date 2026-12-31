@@ -285,8 +285,9 @@ final class ItemTableView: NSScrollView, NSTableViewDataSource, NSTableViewDeleg
     if table.isDoubleClick { handleDoubleClick() } else { clickRow() }
   }
 
-  /// 1 回目に押した項目の編集。開いていた編集の欄が 1 回目で閉じて行がずれるため、2 回目の位置は使わない。
+  /// 1 回目に押した項目の編集
   func handleDoubleClick() {
+    // 編集の欄が 1 回目で閉じて行がずれるため、2 回目の位置は使わない。
     guard let (id, field) = clickedItemField else { return }
     clickedItemField = nil
     model.select(rowID: id)
@@ -518,14 +519,14 @@ final class FocusableTableView: NSTableView {
   private var acceptsFocus = false
   /// 押した行。選択に反映したら nil に戻す。
   var pressedRow: Int?
-  /// 最後のクリックが、⌘・⇧ を押さないダブルクリックで、1 回目もこの一覧に届いていたか。
+  /// 最後のクリックが、⌘・⇧ を押さないダブルクリックで、1 回目も一覧に届いていたか。
   private(set) var isDoubleClick = false
   private var lastUnmodifiedPressTime: TimeInterval?
 
   override func mouseDown(with event: NSEvent) {
     let isModified = !event.modifierFlags.isDisjoint(with: [.command, .shift])
     let row = row(at: convert(event.locationInWindow, from: nil))
-    // 操作の一覧（⌘K）を 1 回目で閉じると、項目の一覧には 2 回目だけが届く。
+    // ⌘K の操作の一覧を 1 回目で閉じると、項目の一覧には 2 回目だけが届く。
     isDoubleClick = !isModified && event.clickCount == 2
       && lastUnmodifiedPressTime.map { event.timestamp - $0 <= NSEvent.doubleClickInterval } == true
     lastUnmodifiedPressTime = isModified ? nil : event.timestamp

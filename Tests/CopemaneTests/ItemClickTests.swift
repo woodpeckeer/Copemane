@@ -81,7 +81,7 @@ extension AppEventTests {
       #expect(model.editing == .item(ids[1], .name))
     }
 
-    /// 操作の一覧（⌘K）を 1 回目で閉じると、項目の一覧には 2 回目だけが届く。
+    /// ⌘K の操作の一覧を 1 回目で閉じると、項目の一覧には 2 回目だけが届く。
     @Test func aSecondClickWithoutTheFirstOnlySelects() {
       defer { window.close() }
       press(namePoint(row: 0), clickCount: 1)
